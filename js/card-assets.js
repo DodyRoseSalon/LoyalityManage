@@ -10,9 +10,11 @@ import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebase
 export const CARD_LIMITS = {
     allowedInput: ['image/png', 'image/jpeg', 'image/webp'],
     maxInputBytes: 5 * 1024 * 1024,
-    width: 640,
-    height: 400,
-    maxOutputChars: 200000
+    width: 960,
+    height: 600,
+    minWidth: 640,
+    minHeight: 400,
+    maxOutputChars: 190000
 };
 const DATA_IMG_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -33,6 +35,7 @@ function fileToProcessedDataUrl(file) {
         const img = new Image();
         img.onload = () => {
             URL.revokeObjectURL(url);
+            if (img.width < CARD_LIMITS.minWidth || img.height < CARD_LIMITS.minHeight) return reject(new Error(`الصورة صغيرة (${img.width}×${img.height}). الحد الأدنى ${CARD_LIMITS.minWidth}×${CARD_LIMITS.minHeight} والموصى به 1280×800.`));
             const { width: W, height: H } = CARD_LIMITS;
             const canvas = document.createElement('canvas');
             canvas.width = W; canvas.height = H;
@@ -61,8 +64,24 @@ export async function loadCardAsset(tenantId) {
         if (!s.exists()) return null;
         const d = s.data();
         if (d.type === 'image' && isSafeCardImage(d.image)) return d;
-    } catch (e) {}
+    } catch (e) { console.warn('card asset read failed', e && e.code, e && e.message); }
     return null;
+}
+
+let pendingImage = null;
+
+function status(msg, kind) {
+    const el = document.getElementById('card-asset-status');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.className = 'text-xs font-bold ' + (kind === 'ok' ? 'text-emerald-700' : kind === 'err' ? 'text-red-600' : 'text-gray-500');
+}
+
+function setSaveEnabled(on) {
+    const b = document.getElementById('card-asset-save-btn');
+    if (!b) return;
+    b.disabled = !on;
+    b.classList.toggle('opacity-50', !on);
 }
 
 function setPreview(dataUrl) {
@@ -80,27 +99,62 @@ function setPreview(dataUrl) {
     if (rm) rm.classList.toggle('hidden', !dataUrl);
 }
 
+function explain(err) {
+    if (err && err.code === 'permission-denied') {
+        return 'لا توجد صلاحية للحفظ. تأكد أن حسابك مدير منشأة وأن قواعد Firestore المحدّثة منشورة (انظر ملاحظات النسخة 5).';
+    }
+    return (err && err.message) || 'خطأ غير معروف';
+}
+
 window.loadCardAssetPreview = async function() {
+    pendingImage = null; setSaveEnabled(false);
     const tenantId = window.currentTenantIdActive;
-    if (!tenantId) return;
+    if (!tenantId) { status('لم يتم تحديد المنشأة.', 'err'); return; }
+    status('جاري تحميل الصورة الحالية...');
     const a = await loadCardAsset(tenantId);
     setPreview(a ? a.image : null);
+    status(a ? 'هذه هي الصورة المطبّقة حالياً على بطاقات العملاء.' : 'لا توجد صورة مخصصة بعد. اختر صورة ثم اضغط حفظ.');
 };
 
-window.uploadTenantCardImage = async function(inputEl) {
-    const tenantId = window.currentTenantIdActive;
+// الخطوة 1: اختيار الصورة ومعاينتها فقط (بدون حفظ)
+window.pickTenantCardImage = async function(inputEl) {
     const file = inputEl.files && inputEl.files[0];
     inputEl.value = '';
-    if (!tenantId || !file) return;
+    if (!file) return;
     try {
-        const image = await fileToProcessedDataUrl(file);
-        await setDoc(doc(db, "tenants", tenantId, "assets", "card"), {
-            type: 'image', image, updatedAt: new Date().toISOString()
-        });
-        setPreview(image);
-        alert('تم حفظ صورة البطاقة. ستظهر لعملاء المنشأة فوراً.');
+        status('جاري تجهيز الصورة...');
+        pendingImage = await fileToProcessedDataUrl(file);
+        setPreview(pendingImage);
+        document.getElementById('card-asset-remove-btn')?.classList.add('hidden');
+        setSaveEnabled(true);
+        status('معاينة فقط. لم تُحفظ بعد: اضغط (2. حفظ وتطبيق على بطاقات العملاء).', 'info');
     } catch (err) {
-        alert('تعذر رفع الصورة: ' + err.message);
+        pendingImage = null; setSaveEnabled(false);
+        status('تعذر تجهيز الصورة: ' + explain(err), 'err');
+    }
+};
+
+// الخطوة 2: الحفظ في Firestore
+window.saveTenantCardImage = async function() {
+    const tenantId = window.currentTenantIdActive;
+    if (!tenantId || !pendingImage) return;
+    setSaveEnabled(false);
+    status('جاري الحفظ...');
+    try {
+        await setDoc(doc(db, "tenants", tenantId, "assets", "card"), {
+            type: 'image', image: pendingImage, updatedAt: new Date().toISOString()
+        });
+        // تأكيد حقيقي: إعادة القراءة من الخادم
+        const back = await loadCardAsset(tenantId);
+        if (!back) throw new Error('تم الإرسال لكن تعذرت قراءة الصورة المحفوظة.');
+        pendingImage = null;
+        setPreview(back.image);
+        status('تم الحفظ. ستظهر الصورة على بطاقة المنشأة في محفظة العملاء (حدّث صفحة العميل إن كانت مفتوحة).', 'ok');
+        alert('تم حفظ صورة البطاقة بنجاح.');
+    } catch (err) {
+        setSaveEnabled(true);
+        status('تعذر الحفظ: ' + explain(err), 'err');
+        alert('تعذر حفظ الصورة: ' + explain(err));
     }
 };
 
@@ -109,8 +163,10 @@ window.removeTenantCardImage = async function() {
     if (!tenantId || !confirm('حذف صورة البطاقة والعودة للتصميم الافتراضي؟')) return;
     try {
         await deleteDoc(doc(db, "tenants", tenantId, "assets", "card"));
+        pendingImage = null; setSaveEnabled(false);
         setPreview(null);
+        status('تم حذف الصورة. البطاقة تعود للتدرج الافتراضي.', 'ok');
     } catch (err) {
-        alert('تعذر الحذف: ' + err.message);
+        status('تعذر الحذف: ' + explain(err), 'err');
     }
 };

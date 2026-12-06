@@ -5,7 +5,7 @@ let allTenantCustomersCache = [];
 let activeTenantReportTab = 'all';
 let currentTenantIdActive = '';
 
-// تحميل بيانات لوحة تحكم مدير المنشأة مع تطبيق السكيم
+// تحميل بيانات لوحة تحكم مدير المنشأة
 window.loadTenantAdminData = async function(tenantId) {
     if (!tenantId) return;
     currentTenantIdActive = tenantId;
@@ -21,15 +21,6 @@ window.loadTenantAdminData = async function(tenantId) {
         document.getElementById('tenant-country-badge').innerText = data.country || 'السعودية';
         document.getElementById('tenant-currency-badge').innerText = data.currency || 'ريال سعودي';
         
-        // تطبيق السكيم البصري الخاص بالمنشأة فوراً
-        const savedTheme = data.theme || 'indigo';
-        if (typeof window.applyTenantTheme === 'function') {
-            window.applyTenantTheme(savedTheme);
-        }
-        if (document.getElementById('rule-tenant-theme')) {
-            document.getElementById('rule-tenant-theme').value = savedTheme;
-        }
-
         if (data.loyaltyRules) {
             document.getElementById('rule-currency-per-point').value = data.loyaltyRules.currencyPerPoint || 10;
             document.getElementById('rule-point-value').value = data.loyaltyRules.pointValue || 1;
@@ -68,7 +59,7 @@ window.loadTenantAdminData = async function(tenantId) {
     }
 };
 
-// حفظ ضوابط الولاء والهوية البصرية للمنشأة
+// حفظ ضوابط الولاء للمنشأة
 window.saveTenantLoyaltyRules = async function(e, tenantId) {
     e.preventDefault();
     if (!tenantId) return;
@@ -82,18 +73,12 @@ window.saveTenantLoyaltyRules = async function(e, tenantId) {
         expiryDays: Number(document.getElementById('rule-expiry-days').value)
     };
 
-    const selectedTheme = document.getElementById('rule-tenant-theme')?.value || 'indigo';
-
     try {
         await updateDoc(doc(db, "tenants", tenantId), {
-            loyaltyRules,
-            theme: selectedTheme
+            loyaltyRules
         });
         
-        if (typeof window.applyTenantTheme === 'function') {
-            window.applyTenantTheme(selectedTheme);
-        }
-        alert('تم حفظ ضوابط الولاء والهوية البصرية بنجاح!');
+        alert('تم حفظ ضوابط الولاء بنجاح!');
     } catch (err) {
         console.error("Error saving rules:", err);
         alert('حدث خطأ أثناء الحفظ: ' + err.message);

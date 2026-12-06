@@ -308,21 +308,6 @@
                                                 <option value="trial_7">7 أيام تجريبي (إيقاف فوري)</option>
                                             </select>
                                         </div>
-                                        <div>
-                                            <label class="block text-xs font-semibold text-gray-700 mb-1">الهوية اللونية الافتراضية</label>
-                                            <select id="tenant-theme-input" onchange="previewTenantTheme(this.value)" class="w-full px-3 py-2 border rounded-lg text-sm bg-gray-50 outline-none">
-                                                <option value="indigo">الأزرق الملكي</option>
-                                                <option value="rose">الوردي الفاخر</option>
-                                                <option value="emerald">الأخضر الزمردي</option>
-                                                <option value="purple">البنفسجي المخملي</option>
-                                                <option value="amber">الذهبي الدافئ</option>
-                                                <option value="teal">الفيروزي العصري</option>
-                                                <option value="crimson">الأحمر القرمزي</option>
-                                                <option value="slate">الرمادي الداكن</option>
-                                                <option value="cyan">الأزرق السماوي</option>
-                                                <option value="brown">البني الكلاسيكي</option>
-                                            </select>
-                                        </div>
                                     </div>
                                     <button type="submit" class="w-full bg-indigo-600 theme-bg-primary text-white py-2.5 rounded-lg font-semibold text-sm transition cursor-pointer flex items-center justify-center gap-2">
                                         <i class="fa-solid fa-plus-circle"></i>
@@ -519,7 +504,7 @@
                             </button>
                         </div>
                         <button onclick="switchAdminTab('rules', event)" class="admin-tab-btn w-full text-right px-4 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 theme-bg-primary text-white cursor-pointer transition flex items-center gap-2.5">
-                            <i class="fa-solid fa-sliders w-4 text-center"></i><span>القواعد والنقاط والمظهر</span>
+                            <i class="fa-solid fa-sliders w-4 text-center"></i><span>القواعد والنقاط</span>
                         </button>
                         <button onclick="switchAdminTab('card', event); loadCardAssetPreview()" class="admin-tab-btn w-full text-right px-4 py-2.5 rounded-xl text-sm font-semibold bg-gray-50 text-gray-700 hover:bg-gray-100 cursor-pointer transition flex items-center gap-2.5">
                             <i class="fa-solid fa-id-card w-4 text-center"></i><span>بطاقة الولاء</span>
@@ -549,13 +534,13 @@
 
                     <!-- Tenant Admin Content -->
                     <div class="lg:col-span-9 space-y-6">
-                        <!-- Tab 1: Rules & Constants & Theme -->
+                        <!-- Tab 1: Rules & Constants -->
                         <div id="admin-tab-rules" class="admin-tab-content space-y-6">
                             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                 <div class="bg-white p-6 rounded-2xl shadow-md border border-gray-100">
                                     <h4 class="text-base font-bold theme-text-dark mb-3 flex items-center gap-2">
                                         <i class="fa-solid fa-gears theme-text-primary"></i>
-                                        <span>ضوابط وقواعد منح واستبدال النقاط ومظهر المنشأة</span>
+                                        <span>ضوابط وقواعد منح واستبدال النقاط</span>
                                     </h4>
                                     <form onsubmit="saveTenantLoyaltyRules(event, document.getElementById('current-tenant-id-badge').innerText)" class="space-y-3">
                                         <div>
@@ -583,28 +568,9 @@
                                             <input type="number" id="rule-expiry-days" value="365" min="30" required class="w-full px-3 py-2 border rounded-lg text-sm bg-gray-50 outline-none">
                                         </div>
 
-                                        <div class="pt-3 border-t border-gray-100">
-                                            <label class="block text-xs font-bold theme-text-dark mb-1.5 flex items-center gap-1.5">
-                                                <i class="fa-solid fa-palette theme-text-primary"></i>
-                                                <span>مظهر وهوية المنشأة البصرية (Theme Color)</span>
-                                            </label>
-                                            <select id="rule-tenant-theme" onchange="previewTenantTheme(this.value)" class="w-full px-3 py-2.5 border rounded-xl text-sm bg-gray-50 outline-none font-semibold cursor-pointer">
-                                                <option value="indigo">1. الأزرق الملكي الكلاسيكي (Indigo Royal)</option>
-                                                <option value="rose">2. الوردي الفاخر - دودي روز (Dody Rose Pink)</option>
-                                                <option value="emerald">3. الأخضر الزمردي (Emerald Spa & Cafe)</option>
-                                                <option value="purple">4. البنفسجي المخملي (Velvet Purple)</option>
-                                                <option value="amber">5. الذهبي الدافئ (Luxury Gold & Amber)</option>
-                                                <option value="teal">6. الفيروزي العصري (Modern Teal)</option>
-                                                <option value="crimson">7. الأحمر القرمزي (Crimson Beauty)</option>
-                                                <option value="slate">8. الرمادي الداكن الفخم (Executive Slate)</option>
-                                                <option value="cyan">9. الأزرق السماوي (Ocean Cyan)</option>
-                                                <option value="brown">10. البني الكلاسيكي (Coffee & Chocolate)</option>
-                                            </select>
-                                        </div>
-
-                                        <button type="submit" class="w-full bg-indigo-600 theme-bg-primary text-white py-2.5 rounded-lg font-semibold text-sm transition cursor-pointer flex items-center justify-center gap-2">
+                                                                                <button type="submit" class="w-full bg-indigo-600 theme-bg-primary text-white py-2.5 rounded-lg font-semibold text-sm transition cursor-pointer flex items-center justify-center gap-2">
                                             <i class="fa-solid fa-floppy-disk"></i>
-                                            <span>حفظ ضوابط الولاء ومظهر المنشأة</span>
+                                            <span>حفظ ضوابط الولاء</span>
                                         </button>
                                     </form>
                                 </div>
@@ -634,13 +600,23 @@
                         <div id="admin-tab-card" class="admin-tab-content hidden space-y-6">
                             <div class="bg-white p-6 rounded-2xl shadow-md border border-gray-100 max-w-2xl mx-auto space-y-4">
                                 <h3 class="text-lg font-extrabold theme-text-dark">صورة بطاقة الولاء</h3>
-                                <p class="text-xs text-gray-500">هذه الصورة تظهر لعملاء منشأتك كبطاقة الولاء (شعار أو تصميم). الصيغ: PNG, JPG, WEBP حتى 5 ميجابايت، وتُصغَّر تلقائياً إلى 640x400 (نسبة 16:10). اجعل المحتوى المهم في الوسط.</p>
+                                <p class="text-xs text-gray-500">هذه الصورة تُعرض كاملة كبطاقة الولاء لعملاء منشأتك.</p>
+                                <div class="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-xs leading-6" id="card-asset-notice">
+                                    <b>مواصفات الصورة:</b><br>
+                                    • المقاس الموصى به: <b>1280 × 800 بكسل</b> (نسبة 16:10، مثل شكل البطاقة). أقل مقاس مقبول 640 × 400.<br>
+                                    • الحد الأقصى لحجم الملف: <b>5 ميجابايت</b> (PNG أو JPG أو WEBP).<br>
+                                    • الصورة المربعة تُقصّ تلقائياً من الأعلى والأسفل لتناسب البطاقة، فاجعل الشعار والمحتوى المهم في الوسط.<br>
+                                    • لا تضع أي نص مهم في <b>الثلث السفلي</b>: يظهر عليه شريط داكن فيه اسم المنشأة والنقاط.<br>
+                                    • الحواف المدوّرة تُطبَّق تلقائياً، لا حاجة لتدوير الصورة بنفسك.
+                                </div>
                                 <div id="card-asset-preview" class="w-[320px] max-w-full h-[200px] rounded-2xl border border-dashed border-gray-300 bg-gray-50 overflow-hidden flex items-center justify-center text-xs text-gray-400 text-center p-3"></div>
+                                <p id="card-asset-status" class="text-xs font-bold text-gray-500"></p>
                                 <div class="flex flex-wrap gap-2">
-                                    <label class="px-4 py-2 rounded-xl theme-bg-primary text-white text-sm font-bold cursor-pointer">
-                                        اختيار صورة
-                                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadTenantCardImage(this)">
+                                    <label class="px-4 py-2 rounded-xl bg-gray-100 text-gray-800 border text-sm font-bold cursor-pointer">
+                                        <i class="fa-solid fa-image ml-1"></i> 1. اختيار صورة
+                                        <input type="file" id="card-asset-file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="pickTenantCardImage(this)">
                                     </label>
+                                    <button type="button" id="card-asset-save-btn" onclick="saveTenantCardImage()" disabled class="px-4 py-2 rounded-xl theme-bg-primary text-white text-sm font-bold cursor-pointer opacity-50"><i class="fa-solid fa-cloud-arrow-up ml-1"></i> 2. حفظ وتطبيق على بطاقات العملاء</button>
                                     <button type="button" id="card-asset-remove-btn" onclick="removeTenantCardImage()" class="hidden px-4 py-2 rounded-xl bg-red-50 text-red-600 text-sm font-bold cursor-pointer">حذف الصورة</button>
                                 </div>
                             </div>

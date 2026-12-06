@@ -1,6 +1,5 @@
 import { db, auth } from "./firebase-config.js";
 import { collection, doc, getDoc, setDoc, updateDoc, getDocs } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
-import { TENANT_THEMES } from "./utils.js";
 import { loadCardAsset } from "./card-assets.js";
 
 window.saveCustomerProfile = async function(e) {
@@ -187,41 +186,34 @@ window.loadCustomerDashboard = async function(userId) {
                     const pts = wData.points || 0;
                     if (!defaultTenantId) defaultTenantId = tenantId;
 
-                    // تلوين البطاقة المصرفية باللون المخصص للمنشأة
-                    const themeKey = tenantData.theme || 'indigo';
-                    const themeObj = TENANT_THEMES[themeKey] || TENANT_THEMES.indigo;
-                    const gradientClass = themeObj.cardGradient;
+                    // تدرج البطاقة الافتراضي (يُغطّى بصورة المنشأة إن وُجدت)
+                    const gradientClass = 'from-indigo-700 via-purple-800 to-slate-900 border-indigo-400/30';
 
                     const cardAsset = await loadCardAsset(tenantId);
-                    const cardImgHtml = cardAsset ? `<img src="${cardAsset.image}" alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none"><div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 pointer-events-none"></div>` : '';
-
+                    const hasImg = !!cardAsset;
+                    // البطاقة: حواف مدوّرة + قص تلقائي لأي صورة (overflow-hidden + isolate). الصورة تملأ البطاقة كاملة،
+                    // والبيانات في شريط داكن شفاف أسفل البطاقة وشارة صغيرة أعلاها كي تبقى مقروءة فوق أي صورة.
+                    const imgLayer = hasImg ? `<img src="${cardAsset.image}" alt="" class="absolute inset-0 w-full h-full object-cover pointer-events-none">` : '';
+                    const shade = hasImg
+                        ? `<div class="absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/80 via-black/45 to-transparent pointer-events-none"></div>`
+                        : '';
+                    const pad = hasImg ? 'p-3' : 'p-5';
                     walletsHtml += `
-                        <div onclick="openCustomerTenantPortal(${escJs(tenantId)})"
-                             class="snap-start shrink-0 w-[280px] sm:w-[320px] h-[180px] bg-gradient-to-br ${gradientClass} text-white p-5 rounded-2xl border shadow-xl cursor-pointer transform transition-all duration-300 hover:scale-[1.02] flex flex-col justify-between relative overflow-hidden">
-                            
-                            ${cardImgHtml}
-                            <div class="absolute -right-6 -bottom-6 w-32 h-32 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
-
+                        <div onclick="openCustomerTenantPortal(${escJs(tenantId)})" data-has-card-image="${hasImg ? '1' : '0'}"
+                             class="loyalty-card snap-start shrink-0 w-[280px] sm:w-[320px] h-[180px] sm:h-[200px] isolate bg-gradient-to-br ${gradientClass} text-white ${pad} rounded-2xl border shadow-xl cursor-pointer transform transition-all duration-300 hover:scale-[1.02] flex flex-col justify-between relative overflow-hidden">
+                            ${imgLayer}
+                            ${shade}
                             <div class="flex justify-between items-center z-10">
-                                <span class="bg-white/25 backdrop-blur-md text-white text-[10px] font-mono px-2.5 py-1 rounded-md tracking-wider">${tenantId}</span>
-                                <span class="text-xs text-white/90 font-medium">${esc(tenantData.country || '')}</span>
+                                <span class="bg-black/35 backdrop-blur-md text-white text-[10px] font-mono px-2.5 py-1 rounded-md tracking-wider">${esc(tenantId)}</span>
+                                <span class="text-xs text-white font-medium ${hasImg ? 'bg-black/35 backdrop-blur-md px-2 py-0.5 rounded-md' : 'text-white/90'}">${esc(tenantData.country || '')}</span>
                             </div>
-
-                            <div class="z-10 space-y-1">
-                                <div class="w-9 h-7 bg-amber-200/90 rounded-md border border-amber-400/50 flex items-center justify-center shadow-xs mb-2">
-                                    <div class="w-6 h-4 border border-amber-600/40 rounded-xs grid grid-cols-2 grid-rows-2 gap-px p-0.5">
-                                        <div class="bg-amber-500/50"></div><div class="bg-amber-500/50"></div>
-                                        <div class="bg-amber-500/50"></div><div class="bg-amber-500/50"></div>
-                                    </div>
-                                </div>
-                                <h5 class="text-lg font-black tracking-wide truncate">${esc(tenantData.businessName)}</h5>
-                            </div>
-
-                            <div class="flex justify-between items-end z-10 pt-2 border-t border-white/15">
-                                <div class="text-[11px] text-white/80">
+                            ${hasImg ? '' : `<div class="z-10"><h5 class="text-lg font-black tracking-wide truncate">${esc(tenantData.businessName)}</h5></div>`}
+                            <div class="flex justify-between items-end z-10 ${hasImg ? '' : 'pt-2 border-t border-white/15'}">
+                                <div class="min-w-0 text-[11px] text-white/90">
+                                    ${hasImg ? `<h5 class="text-sm font-black truncate max-w-[170px]">${esc(tenantData.businessName)}</h5>` : ''}
                                     <span>انقر لاستعراض الخدمات</span>
                                 </div>
-                                <div class="text-left">
+                                <div class="text-left shrink-0">
                                     <span class="text-2xl font-black leading-none">${pts}</span>
                                     <span class="text-[10px] text-white/90 block">نقطة ولاء</span>
                                 </div>
@@ -302,10 +294,6 @@ window.openCustomerTenantPortal = async function(tenantId) {
             const data = tDoc.data();
             tenantCurrency = data.currency || 'ريال';
             document.getElementById('portal-tenant-title').innerText = data.businessName || tenantId;
-
-            // تطبيق السكيم البصري الخاص بالمنشأة فور فتح بوابتها
-            const tenantTheme = data.theme || 'indigo';
-            window.applyTenantTheme(tenantTheme);
 
             const refBonus = (data.loyaltyRules && data.loyaltyRules.referralPoints !== undefined) ? data.loyaltyRules.referralPoints : 25;
             document.getElementById('cust-referral-bonus-badge').innerText = refBonus;

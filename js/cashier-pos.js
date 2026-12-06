@@ -18,10 +18,6 @@ window.loadCashierDashboard = async function(currentUserTenantId) {
             currentTenantCurrency = data.currency || 'ريال سعودي';
             document.querySelectorAll('.pos-curr-text').forEach(el => el.innerText = currentTenantCurrency);
             if (data.loyaltyRules) activeTenantRules = data.loyaltyRules;
-
-            // تطبيق السكيم الخاص بالمنشأة على واجهة الكاشير
-            const tenantTheme = data.theme || 'indigo';
-            window.applyTenantTheme(tenantTheme);
         }
     } catch (err) {
         console.error("Error loading cashier dashboard:", err);

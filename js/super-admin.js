@@ -783,7 +783,6 @@ function renderTenantsTable(tenants) {
                 <button onclick="openChangeTenantPlanModal(${escJs(data.id)})" class="px-2.5 py-1 rounded text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer">تغيير الباقة</button>
                 <button onclick="toggleTenantStatus(${escJs(data.id)}, ${Boolean(data.isActive)})" class="px-2 py-1 rounded text-xs text-white ${data.isActive ? 'bg-amber-500' : 'bg-emerald-600'} cursor-pointer">${data.isActive ? 'إيقاف' : 'تنشيط'}</button>
                 <button onclick="extendTenantDays(${escJs(data.id)}, 30)" class="px-2 py-1 rounded text-xs bg-indigo-100 text-indigo-700 cursor-pointer">+30 يوم</button>
-                <button onclick="window.previewTenantTheme(${escJs(data.theme || 'indigo')})" class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-700 cursor-pointer">معاينة السكيم</button>
                 <button onclick="deleteTenant(${escJs(data.id)}, ${escJs(bName)})" class="px-2 py-1 rounded text-xs bg-red-100 text-red-700 cursor-pointer">حذف</button>
             </td>
         </tr>`;
@@ -1002,7 +1001,6 @@ window.createTenant = async function(event) {
     const countryInput = document.getElementById('tenant-country-input');
     const currencyInput = document.getElementById('tenant-currency-input');
     const planInput = document.getElementById('tenant-plan-input');
-    const themeInput = document.getElementById('tenant-theme-input');
 
     if (!tenantIdInput || !tenantNameInput) return;
 
@@ -1016,7 +1014,6 @@ window.createTenant = async function(event) {
     const country = countryInput ? countryInput.value : "المملكة العربية السعودية";
     const currency = currencyInput ? currencyInput.value : "ريال سعودي";
     const planKey = planInput ? planInput.value : "monthly_30";
-    const theme = themeInput ? themeInput.value : "indigo";
 
     const planCfg = getPlanConfig(planKey);
     const now = new Date();
@@ -1045,7 +1042,6 @@ window.createTenant = async function(event) {
             planLabel: planCfg.label,
             billingCycle: planCfg.billingCycle,
             graceDays: planCfg.graceDays,
-            theme,
             isActive: true,
             isTrial: planCfg.isTrial,
             isLifetime: planCfg.isLifetime,
@@ -1167,7 +1163,8 @@ window.assignExtraRoleToUser = async function(e) {
         });
 
         await updateDoc(doc(db, "users", targetUid), {
-            permissions: permissions
+            permissions: permissions,
+            staffTenants: computeStaffTenants(permissions)
         });
 
         alert(`تم بنجاح منح صلاحية (${getArabicRoleName(role)}) للمستخدم (${userData.name || email}) في منشأة (${facilityName})!`);
@@ -1179,6 +1176,17 @@ window.assignExtraRoleToUser = async function(e) {
         alert("حدث خطأ أثناء تحديث صلاحيات المستخدم: " + err.message);
     }
 };
+
+// قائمة المنشآت التي يعمل فيها المستخدم كموظف (مدير/كاشير). تُستخدم في قواعد Firestore
+// لأن القواعد لا تستطيع قراءة قائمة permissions كائناً كائناً.
+const STAFF_ROLES = ['tenant_admin', 'manager', 'cashier'];
+function computeStaffTenants(permissions) {
+    const out = [];
+    (Array.isArray(permissions) ? permissions : []).forEach(p => {
+        if (p && STAFF_ROLES.includes(p.role) && p.facilityId && !out.includes(String(p.facilityId))) out.push(String(p.facilityId));
+    });
+    return out;
+}
 
 window.loadUsers = async function() {
     const listEl = document.getElementById('users-list');
@@ -1194,6 +1202,12 @@ window.loadUsers = async function() {
     snap.forEach((d) => {
         const u = d.data();
         allUsersCache.push({ id: d.id, ...u });
+        // ترحيل تلقائي لمرة واحدة: مزامنة staffTenants للمستخدمين الحاليين
+        const want = computeStaffTenants(u.permissions);
+        const have = Array.isArray(u.staffTenants) ? u.staffTenants : [];
+        if (want.length !== have.length || want.some(x => !have.includes(x))) {
+            updateDoc(doc(db, "users", d.id), { staffTenants: want }).catch(() => {});
+        }
     });
 
     renderAdminUsersTable(allUsersCache);
@@ -1315,6 +1329,7 @@ window.createTenantStaff = async function(e) {
         await setDoc(doc(db, "users", userCred.user.uid), {
             name, phone, secondaryPhone, email, role, tenantId, 
             permissions: initialPermissions,
+            staffTenants: computeStaffTenants(initialPermissions),
             isBlocked: false, createdAt: new Date().toISOString()
         });
 
