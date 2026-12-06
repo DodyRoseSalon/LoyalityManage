@@ -1,4 +1,4 @@
-import { db } from "./firebase-config.js";
+import { db, auth } from "./firebase-config.js";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 
 // ==========================================
@@ -9,7 +9,7 @@ import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebase
 // ==========================================
 export const CARD_LIMITS = {
     allowedInput: ['image/png', 'image/jpeg', 'image/webp'],
-    maxInputBytes: 5 * 1024 * 1024,
+    maxInputBytes: 15 * 1024 * 1024,
     width: 960,
     height: 600,
     minWidth: 640,
@@ -27,35 +27,58 @@ export function isSafeCardImage(s) {
     return typeof s === 'string' && s.length <= CARD_LIMITS.maxOutputChars && DATA_IMG_RE.test(s);
 }
 
-function fileToProcessedDataUrl(file) {
-    return new Promise((resolve, reject) => {
-        if (!CARD_LIMITS.allowedInput.includes(file.type)) return reject(new Error('الصيغة غير مدعومة. استخدم PNG أو JPG أو WEBP.'));
-        if (file.size > CARD_LIMITS.maxInputBytes) return reject(new Error('حجم الصورة أكبر من 5 ميجابايت.'));
+async function decodeImage(file) {
+    // المحاولة 1: createImageBitmap (يدعم الصور الكبيرة واتجاه EXIF)
+    if (typeof createImageBitmap === 'function') {
+        try {
+            const bmp = await createImageBitmap(file);
+            return { src: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close && bmp.close() };
+        } catch (e) { /* ننتقل للمحاولة 2 */ }
+    }
+    // المحاولة 2: عنصر Image
+    return await new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file);
         const img = new Image();
-        img.onload = () => {
-            URL.revokeObjectURL(url);
-            if (img.width < CARD_LIMITS.minWidth || img.height < CARD_LIMITS.minHeight) return reject(new Error(`الصورة صغيرة (${img.width}×${img.height}). الحد الأدنى ${CARD_LIMITS.minWidth}×${CARD_LIMITS.minHeight} والموصى به 1280×800.`));
-            const { width: W, height: H } = CARD_LIMITS;
+        img.onload = () => { URL.revokeObjectURL(url); resolve({ src: img, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height, close: () => {} }); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('تعذر قراءة الصورة. إن كانت بصيغة HEIC/HEIF (صور آيفون القديمة) فحوّلها إلى JPG أو PNG، أو التقط لقطة شاشة لها.')); };
+        img.src = url;
+    });
+}
+
+async function fileToProcessedDataUrl(file) {
+    // بعض أجهزة أندرويد تعطي نوعاً فارغاً للملف، لذلك لا نعتمد على file.type إلا لرفض ما ليس صورة بوضوح
+    if (file.type && !file.type.startsWith('image/')) throw new Error('الملف ليس صورة.');
+    if (/heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name || '')) {
+        throw new Error('صيغة HEIC/HEIF غير مدعومة. حوّل الصورة إلى JPG أو PNG (أو التقط لقطة شاشة لها) ثم اخترها.');
+    }
+    if (file.size > CARD_LIMITS.maxInputBytes) throw new Error(`حجم الصورة ${(file.size / 1048576).toFixed(1)} ميجابايت وهو أكبر من ${CARD_LIMITS.maxInputBytes / 1048576} ميجابايت.`);
+    const im = await decodeImage(file);
+    try {
+        if (im.width < CARD_LIMITS.minWidth || im.height < CARD_LIMITS.minHeight) {
+            throw new Error(`الصورة صغيرة (${im.width}×${im.height}). الحد الأدنى ${CARD_LIMITS.minWidth}×${CARD_LIMITS.minHeight} والموصى به 1280×800.`);
+        }
+        let out = '';
+        // نصغّر الأبعاد تدريجياً إن بقي الحجم كبيراً (صور كثيرة التفاصيل)
+        for (const k of [1, 0.75, 0.55]) {
+            const W = Math.round(CARD_LIMITS.width * k), H = Math.round(CARD_LIMITS.height * k);
             const canvas = document.createElement('canvas');
             canvas.width = W; canvas.height = H;
             const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('المتصفح لا يدعم معالجة الصور.');
             // قص بنمط cover للحفاظ على نسبة البطاقة
-            const scale = Math.max(W / img.width, H / img.height);
-            const w = img.width * scale, h = img.height * scale;
-            ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-            let out = '';
-            for (const q of [0.85, 0.7, 0.55, 0.4]) {
+            const scale = Math.max(W / im.width, H / im.height);
+            const w = im.width * scale, h = im.height * scale;
+            ctx.drawImage(im.src, (W - w) / 2, (H - h) / 2, w, h);
+            for (const q of [0.85, 0.7, 0.55, 0.4, 0.3]) {
                 out = canvas.toDataURL('image/webp', q);
                 if (!out.startsWith('data:image/webp')) out = canvas.toDataURL('image/jpeg', q);
                 if (out.length <= CARD_LIMITS.maxOutputChars) break;
             }
-            if (!isSafeCardImage(out)) return reject(new Error('تعذر تصغير الصورة بالحجم المسموح. جرّب صورة أبسط.'));
-            resolve(out);
-        };
-        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('تعذر قراءة الصورة.')); };
-        img.src = url;
-    });
+            if (out.length <= CARD_LIMITS.maxOutputChars) break;
+        }
+        if (!isSafeCardImage(out)) throw new Error('تعذر تصغير الصورة بالحجم المسموح. جرّب صورة أبسط.');
+        return out;
+    } finally { im.close(); }
 }
 
 export async function loadCardAsset(tenantId) {
@@ -99,11 +122,37 @@ function setPreview(dataUrl) {
     if (rm) rm.classList.toggle('hidden', !dataUrl);
 }
 
+// تشخيص (قراءة فقط): يوضّح أي شرط من شروط القواعد قد يفشل، دون تعديل أي بيانات.
+async function diagnose(tenantId) {
+    const lines = [];
+    try {
+        const u = auth.currentUser;
+        lines.push('البريد: ' + (u ? u.email : 'غير مسجل'));
+        if (!u) return lines.join('\n');
+        const ud = await getDoc(doc(db, "users", u.uid));
+        if (!ud.exists()) { lines.push('مستند المستخدم غير موجود في users'); return lines.join('\n'); }
+        const d = ud.data();
+        const perms = Array.isArray(d.permissions) ? d.permissions.map(p => `${p.role}@${p.facilityId}`).join(', ') : '(لا يوجد)';
+        lines.push('role في الحساب: ' + (d.role || '(فارغ)'));
+        lines.push('permissions: ' + perms);
+        lines.push('staffTenants: ' + (Array.isArray(d.staffTenants) ? '[' + d.staffTenants.join(', ') + ']' : '(غير موجود: لم يتم الترحيل بعد)'));
+        lines.push('المنشأة الحالية: ' + tenantId + ' | الدور النشط: ' + (localStorage.getItem('active_user_role') || '(افتراضي)'));
+        const staffRole = ['tenant_admin', 'manager', 'cashier', 'super_admin'].includes(d.role);
+        const inList = Array.isArray(d.staffTenants) && d.staffTenants.map(String).includes(String(tenantId));
+        lines.push('الشرط 1 (دور موظف في الحساب): ' + (staffRole ? 'نعم' : 'لا'));
+        lines.push('الشرط 2 (المنشأة ضمن staffTenants): ' + (inList ? 'نعم' : 'لا'));
+        const td = await getDoc(doc(db, "tenants", tenantId));
+        const me = td.exists() ? (td.data().managerEmail || '') : '';
+        lines.push('الشرط 3 (بريدك = managerEmail للمنشأة): ' + (me && u.email && me.toLowerCase() === u.email.toLowerCase() ? 'نعم' : 'لا') + ' (managerEmail=' + (me || 'فارغ') + ')');
+    } catch (e) { lines.push('تعذر التشخيص: ' + (e.code || e.message)); }
+    return lines.join('\n');
+}
+
 function explain(err) {
     if (err && err.code === 'permission-denied') {
         return 'لا توجد صلاحية للحفظ. تأكد أن حسابك مدير منشأة وأن قواعد Firestore المحدّثة منشورة (انظر ملاحظات النسخة 5).';
     }
-    return (err && err.message) || 'خطأ غير معروف';
+    return ((err && err.message) || 'خطأ غير معروف') + (err && err.code ? ' [' + err.code + ']' : '');
 }
 
 window.loadCardAssetPreview = async function() {
@@ -119,11 +168,12 @@ window.loadCardAssetPreview = async function() {
 // الخطوة 1: اختيار الصورة ومعاينتها فقط (بدون حفظ)
 window.pickTenantCardImage = async function(inputEl) {
     const file = inputEl.files && inputEl.files[0];
-    inputEl.value = '';
-    if (!file) return;
+    if (!file) { status('لم يتم اختيار ملف.', 'err'); return; }
+    // رسالة فورية قبل أي معالجة
+    status(`تم اختيار: ${file.name || 'صورة'} (${(file.size / 1048576).toFixed(1)} ميجابايت). جاري التجهيز...`);
     try {
-        status('جاري تجهيز الصورة...');
-        pendingImage = await fileToProcessedDataUrl(file);
+        const out = await fileToProcessedDataUrl(file);
+        pendingImage = out;
         setPreview(pendingImage);
         document.getElementById('card-asset-remove-btn')?.classList.add('hidden');
         setSaveEnabled(true);
@@ -131,6 +181,9 @@ window.pickTenantCardImage = async function(inputEl) {
     } catch (err) {
         pendingImage = null; setSaveEnabled(false);
         status('تعذر تجهيز الصورة: ' + explain(err), 'err');
+        alert('تعذر تجهيز الصورة: ' + explain(err));
+    } finally {
+        try { inputEl.value = ''; } catch (e) {}
     }
 };
 
@@ -153,8 +206,11 @@ window.saveTenantCardImage = async function() {
         alert('تم حفظ صورة البطاقة بنجاح.');
     } catch (err) {
         setSaveEnabled(true);
-        status('تعذر الحفظ: ' + explain(err), 'err');
-        alert('تعذر حفظ الصورة: ' + explain(err));
+        let extra = '';
+        if (err && err.code) extra = '\n\n' + await diagnose(tenantId);
+        status('تعذر الحفظ: ' + explain(err) + extra, 'err');
+        const st = document.getElementById('card-asset-status'); if (st) st.style.whiteSpace = 'pre-line';
+        alert('تعذر حفظ الصورة: ' + explain(err) + extra);
     }
 };
 
@@ -170,3 +226,5 @@ window.removeTenantCardImage = async function() {
         status('تعذر الحذف: ' + explain(err), 'err');
     }
 };
+
+window.CARD_ASSETS_VERSION = '5.1';
