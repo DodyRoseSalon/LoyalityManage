@@ -2,9 +2,9 @@
  * نظام إدارة السوبر أدمن والصلاحيات المتعددة - Dody Rose Platform (النسخة الشاملة والتقارير)
  */
 
-import { db, auth } from "./firebase-config.js";
+import { db, auth, secondaryAuth } from "./firebase-config.js";
 import { collection, doc, setDoc, getDoc, updateDoc, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
-import { createUserWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
+import { createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
 
 let allTenantsData = [];
 let allUsersCache = [];
@@ -424,8 +424,8 @@ window.renderSuperAdminReportsSummary = function(filterMode = currentSuperReport
                     : 'لا يوجد (إيقاف مباشر)');
             rowsHtml += `
                 <tr class="hover:bg-gray-50 text-xs">
-                    <td class="p-2.5 font-bold text-gray-800">${name} <span class="font-mono text-indigo-600">(${tenant.id})</span></td>
-                    <td class="p-2.5">${sub.planLabel} • ${tenant.currency || 'ريال'}</td>
+                    <td class="p-2.5 font-bold text-gray-800">${name} <span class="font-mono text-indigo-600">(${esc(tenant.id)})</span></td>
+                    <td class="p-2.5">${esc(sub.planLabel)} • ${esc(tenant.currency || 'ريال')}</td>
                     <td class="p-2.5 font-semibold">${sub.statusLabel}</td>
                     <td class="p-2.5">${expStr}</td>
                     <td class="p-2.5 text-gray-500">${graceStr}</td>
@@ -606,10 +606,10 @@ function showRoleSelectionModal(permissions) {
         
         optionsHtml += `
             <div onclick="selectUserRole(${index})" style="background:#f9f9f9; border:1px solid #ddd; padding:12px; margin-bottom:8px; border-radius:8px; cursor:pointer; transition:all 0.2s;" onmouseover="this.style.background='#f1f1f1'" onmouseout="this.style.background='#f9f9f9'">
-                <div style="font-weight:bold; color:#222; font-size:16px;">${perm.facilityName || 'منشأة تجارية'}</div>
+                <div style="font-weight:bold; color:#222; font-size:16px;">${esc(perm.facilityName || 'منشأة تجارية')}</div>
                 <div style="margin-top:5px;">
                     <span style="background:${badgeColor}; color:#fff; padding:3px 8px; border-radius:4px; font-size:12px;">${roleNameArabic}</span>
-                    <span style="color:#888; font-size:12px; margin-right:8px;">ID: ${perm.facilityId}</span>
+                    <span style="color:#888; font-size:12px; margin-right:8px;">ID: ${esc(perm.facilityId)}</span>
                 </div>
             </div>
         `;
@@ -689,7 +689,7 @@ window.loadTenants = async function() {
     snap.forEach((d) => {
         const data = d.data();
         allTenantsData.push({ id: d.id, ...data });
-        selectHtml += `<option value="${d.id}">${data.businessName || data.name} (${data.country || 'السعودية'})</option>`;
+        selectHtml += `<option value="${esc(d.id)}">${data.businessName || data.name} (${esc(data.country || 'السعودية')})</option>`;
     });
 
     await window.runSubscriptionLifecycleCheck(false);
@@ -776,15 +776,15 @@ function renderTenantsTable(tenants) {
         const bName = data.businessName || data.name || '--';
         html += `<tr class="hover:bg-gray-50">
             <td class="p-3 font-semibold">${bName}</td>
-            <td class="p-3 text-xs"><span class="font-mono text-indigo-600">${data.id}</span><br><span class="text-gray-500">${data.country || 'المملكة العربية السعودية'}</span></td>
-            <td class="p-3 text-xs">${planBadge} <span class="font-semibold">${sub.planLabel}</span> (${data.currency || 'ريال'})</td>
+            <td class="p-3 text-xs"><span class="font-mono text-indigo-600">${esc(data.id)}</span><br><span class="text-gray-500">${esc(data.country || 'المملكة العربية السعودية')}</span></td>
+            <td class="p-3 text-xs">${planBadge} <span class="font-semibold">${esc(sub.planLabel)}</span> (${esc(data.currency || 'ريال')})</td>
             <td class="p-3 text-xs">${statusBadge}<br><span class="text-[11px] text-gray-500">ينتهي: ${expFormatted}</span></td>
             <td class="p-3 flex gap-1.5 flex-wrap">
-                <button onclick="openChangeTenantPlanModal('${data.id}')" class="px-2.5 py-1 rounded text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer">تغيير الباقة</button>
-                <button onclick="toggleTenantStatus('${data.id}', ${Boolean(data.isActive)})" class="px-2 py-1 rounded text-xs text-white ${data.isActive ? 'bg-amber-500' : 'bg-emerald-600'} cursor-pointer">${data.isActive ? 'إيقاف' : 'تنشيط'}</button>
-                <button onclick="extendTenantDays('${data.id}', 30)" class="px-2 py-1 rounded text-xs bg-indigo-100 text-indigo-700 cursor-pointer">+30 يوم</button>
-                <button onclick="window.previewTenantTheme('${data.theme || 'indigo'}')" class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-700 cursor-pointer">معاينة السكيم</button>
-                <button onclick="deleteTenant('${data.id}', '${bName}')" class="px-2 py-1 rounded text-xs bg-red-100 text-red-700 cursor-pointer">حذف</button>
+                <button onclick="openChangeTenantPlanModal(${escJs(data.id)})" class="px-2.5 py-1 rounded text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold cursor-pointer">تغيير الباقة</button>
+                <button onclick="toggleTenantStatus(${escJs(data.id)}, ${Boolean(data.isActive)})" class="px-2 py-1 rounded text-xs text-white ${data.isActive ? 'bg-amber-500' : 'bg-emerald-600'} cursor-pointer">${data.isActive ? 'إيقاف' : 'تنشيط'}</button>
+                <button onclick="extendTenantDays(${escJs(data.id)}, 30)" class="px-2 py-1 rounded text-xs bg-indigo-100 text-indigo-700 cursor-pointer">+30 يوم</button>
+                <button onclick="window.previewTenantTheme(${escJs(data.theme || 'indigo')})" class="px-2 py-1 rounded text-xs bg-purple-100 text-purple-700 cursor-pointer">معاينة السكيم</button>
+                <button onclick="deleteTenant(${escJs(data.id)}, ${escJs(bName)})" class="px-2 py-1 rounded text-xs bg-red-100 text-red-700 cursor-pointer">حذف</button>
             </td>
         </tr>`;
     });
@@ -1238,28 +1238,28 @@ function renderAdminUsersTable(users) {
         let permsHtml = '';
         if (Array.isArray(u.permissions) && u.permissions.length > 0) {
             permsHtml = u.permissions.map(p => 
-                `<span class="inline-block bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[11px] font-semibold mb-1 ml-1">${getArabicRoleName(p.role)} (${p.facilityId})</span>`
+                `<span class="inline-block bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[11px] font-semibold mb-1 ml-1">${getArabicRoleName(p.role)} (${esc(p.facilityId)})</span>`
             ).join('');
         } else {
-            permsHtml = `<span class="font-mono text-xs">${u.role} (${u.tenantId || u.registeredTenant || 'عام'})</span>`;
+            permsHtml = `<span class="font-mono text-xs">${esc(u.role)} (${u.tenantId || u.registeredTenant || 'عام'})</span>`;
         }
 
         html += `<tr class="hover:bg-gray-50">
-            <td class="p-3 font-semibold">${u.name || '--'}</td>
-            <td class="p-3 text-xs" dir="ltr">${u.phone || '--'}<br><span class="text-gray-500">${u.email || ''}</span></td>
-            <td class="p-3 text-xs">${u.gender || '--'} | ${u.country || '--'} - ${u.city || '--'}<br><span class="text-gray-400">${u.address || ''}</span></td>
+            <td class="p-3 font-semibold">${esc(u.name || '--')}</td>
+            <td class="p-3 text-xs" dir="ltr">${esc(u.phone || '--')}<br><span class="text-gray-500">${esc(u.email || '')}</span></td>
+            <td class="p-3 text-xs">${esc(u.gender || '--')} | ${esc(u.country || '--')} - ${esc(u.city || '--')}<br><span class="text-gray-400">${esc(u.address || '')}</span></td>
             <td class="p-3 text-xs">${permsHtml}</td>
             <td class="p-3 text-xs">
-                <div><i class="fa-solid fa-cake-candles text-pink-500 ml-1"></i>${u.birthdate || 'غير مسجل'}</div>
-                <div><i class="fa-solid fa-ring text-amber-500 ml-1"></i>${u.anniversary || 'غير مسجل'}</div>
-                <div><i class="fa-solid fa-heart text-indigo-500 ml-1"></i>${u.hobbies || '--'}</div>
+                <div><i class="fa-solid fa-cake-candles text-pink-500 ml-1"></i>${esc(u.birthdate || 'غير مسجل')}</div>
+                <div><i class="fa-solid fa-ring text-amber-500 ml-1"></i>${esc(u.anniversary || 'غير مسجل')}</div>
+                <div><i class="fa-solid fa-heart text-indigo-500 ml-1"></i>${esc(u.hobbies || '--')}</div>
             </td>
             <td class="p-3 flex flex-col gap-1.5">
-                <button onclick="viewCustomerFullProfile('${u.id}')" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5">
+                <button onclick="viewCustomerFullProfile(${escJs(u.id)})" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5">
                     <i class="fa-regular fa-eye"></i>
                     <span>عرض البيانات الشخصية</span>
                 </button>
-                <button onclick="adminUpdateUserPassword('${u.email}')" class="px-3 py-1 rounded text-xs bg-amber-100 text-amber-800 font-semibold hover:bg-amber-200 cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5">
+                <button onclick="adminUpdateUserPassword(${escJs(u.email)})" class="px-3 py-1 rounded text-xs bg-amber-100 text-amber-800 font-semibold hover:bg-amber-200 cursor-pointer whitespace-nowrap inline-flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-key"></i>
                     <span>إعادة تعيين الباسورد</span>
                 </button>
@@ -1303,7 +1303,8 @@ window.createTenantStaff = async function(e) {
     if (!phone) return alert('الرجاء إدخال رقم الهاتف الأساسي للموظف.');
 
     try {
-        const userCred = await createUserWithEmailAndPassword(auth, email, password);
+        const userCred = await createUserWithEmailAndPassword(secondaryAuth, email, password);
+        await signOut(secondaryAuth);
         
         const initialPermissions = [{
             facilityId: tenantId,
@@ -1353,29 +1354,29 @@ window.viewCustomerFullProfile = async function(customerId) {
         const data = userDoc.data();
         let permsList = '';
         if (Array.isArray(data.permissions) && data.permissions.length > 0) {
-            permsList = data.permissions.map(p => `${getArabicRoleName(p.role)} - ${p.facilityName || p.facilityId}`).join(' | ');
+            permsList = data.permissions.map(p => `${getArabicRoleName(p.role)} - ${esc(p.facilityName || p.facilityId)}`).join(' | ');
         } else {
             permsList = data.role || 'عميل';
         }
 
         contentEl.innerHTML = `
             <div class="space-y-3 bg-gray-50 p-4 rounded-xl border">
-                <p><strong>الاسم الكامل:</strong> <span class="text-indigo-900 font-bold">${data.name || '--'}</span></p>
-                <p><strong>رقم الهاتف الأساسي:</strong> <span class="font-mono" dir="ltr">${data.phone || '--'}</span></p>
-                <p><strong>رقم الهاتف الإضافي:</strong> <span class="font-mono" dir="ltr">${data.secondaryPhone || '--'}</span></p>
-                <p><strong>البريد الإلكتروني:</strong> <span class="font-mono" dir="ltr">${data.email || '--'}</span></p>
+                <p><strong>الاسم الكامل:</strong> <span class="text-indigo-900 font-bold">${esc(data.name || '--')}</span></p>
+                <p><strong>رقم الهاتف الأساسي:</strong> <span class="font-mono" dir="ltr">${esc(data.phone || '--')}</span></p>
+                <p><strong>رقم الهاتف الإضافي:</strong> <span class="font-mono" dir="ltr">${esc(data.secondaryPhone || '--')}</span></p>
+                <p><strong>البريد الإلكتروني:</strong> <span class="font-mono" dir="ltr">${esc(data.email || '--')}</span></p>
                 <p><strong>الصلاحيات الممنوحة:</strong> <span class="font-semibold text-indigo-700">${permsList}</span></p>
-                <p><strong>النوع:</strong> ${data.gender || '--'}</p>
-                <p><strong>الدولة والمدينة:</strong> ${data.country || '--'} / ${data.city || '--'}</p>
-                <p><strong>العنوان بالتفصيل:</strong> ${data.address || '--'}</p>
-                <p><strong>تاريخ الميلاد:</strong> ${data.birthdate ? `<i class="fa-solid fa-cake-candles text-pink-500 ml-1"></i> ${data.birthdate}` : '--'}</p>
-                <p><strong>تاريخ المناسبة / الزواج:</strong> ${data.anniversary ? `<i class="fa-solid fa-ring text-amber-500 ml-1"></i> ${data.anniversary}` : '--'}</p>
-                <p><strong>الهوايات والاهتمامات:</strong> ${data.hobbies || '--'}</p>
+                <p><strong>النوع:</strong> ${esc(data.gender || '--')}</p>
+                <p><strong>الدولة والمدينة:</strong> ${esc(data.country || '--')} / ${esc(data.city || '--')}</p>
+                <p><strong>العنوان بالتفصيل:</strong> ${esc(data.address || '--')}</p>
+                <p><strong>تاريخ الميلاد:</strong> ${data.birthdate ? `<i class="fa-solid fa-cake-candles text-pink-500 ml-1"></i> ${esc(data.birthdate)}` : '--'}</p>
+                <p><strong>تاريخ المناسبة / الزواج:</strong> ${data.anniversary ? `<i class="fa-solid fa-ring text-amber-500 ml-1"></i> ${esc(data.anniversary)}` : '--'}</p>
+                <p><strong>الهوايات والاهتمامات:</strong> ${esc(data.hobbies || '--')}</p>
                 <p class="text-xs text-gray-400 pt-2 border-t">معرف النظام (UID): <span class="font-mono">${customerId}</span></p>
             </div>
         `;
     } catch (err) {
-        contentEl.innerHTML = `<p class="text-red-500 text-center py-4">حدث خطأ أثناء تحميل البيانات: ${err.message}</p>`;
+        contentEl.innerHTML = `<p class="text-red-500 text-center py-4">حدث خطأ أثناء تحميل البيانات: ${esc(err.message)}</p>`;
     }
 };
 

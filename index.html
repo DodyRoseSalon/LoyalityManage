@@ -521,6 +521,9 @@
                         <button onclick="switchAdminTab('rules', event)" class="admin-tab-btn w-full text-right px-4 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 theme-bg-primary text-white cursor-pointer transition flex items-center gap-2.5">
                             <i class="fa-solid fa-sliders w-4 text-center"></i><span>القواعد والنقاط والمظهر</span>
                         </button>
+                        <button onclick="switchAdminTab('card', event); loadCardAssetPreview()" class="admin-tab-btn w-full text-right px-4 py-2.5 rounded-xl text-sm font-semibold bg-gray-50 text-gray-700 hover:bg-gray-100 cursor-pointer transition flex items-center gap-2.5">
+                            <i class="fa-solid fa-id-card w-4 text-center"></i><span>بطاقة الولاء</span>
+                        </button>
                         <button onclick="switchAdminTab('qr', event)" class="admin-tab-btn w-full text-right px-4 py-2.5 rounded-xl text-sm font-semibold bg-gray-50 text-gray-700 hover:bg-gray-100 cursor-pointer transition flex items-center gap-2.5">
                             <i class="fa-solid fa-qrcode w-4 text-center"></i><span>رابط وباركود المنشأة</span>
                         </button>
@@ -623,6 +626,22 @@
                                             </div>
                                         </div>
                                     </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Tab: Loyalty card image -->
+                        <div id="admin-tab-card" class="admin-tab-content hidden space-y-6">
+                            <div class="bg-white p-6 rounded-2xl shadow-md border border-gray-100 max-w-2xl mx-auto space-y-4">
+                                <h3 class="text-lg font-extrabold theme-text-dark">صورة بطاقة الولاء</h3>
+                                <p class="text-xs text-gray-500">هذه الصورة تظهر لعملاء منشأتك كبطاقة الولاء (شعار أو تصميم). الصيغ: PNG, JPG, WEBP حتى 5 ميجابايت، وتُصغَّر تلقائياً إلى 640x400 (نسبة 16:10). اجعل المحتوى المهم في الوسط.</p>
+                                <div id="card-asset-preview" class="w-[320px] max-w-full h-[200px] rounded-2xl border border-dashed border-gray-300 bg-gray-50 overflow-hidden flex items-center justify-center text-xs text-gray-400 text-center p-3"></div>
+                                <div class="flex flex-wrap gap-2">
+                                    <label class="px-4 py-2 rounded-xl theme-bg-primary text-white text-sm font-bold cursor-pointer">
+                                        اختيار صورة
+                                        <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="uploadTenantCardImage(this)">
+                                    </label>
+                                    <button type="button" id="card-asset-remove-btn" onclick="removeTenantCardImage()" class="hidden px-4 py-2 rounded-xl bg-red-50 text-red-600 text-sm font-bold cursor-pointer">حذف الصورة</button>
                                 </div>
                             </div>
                         </div>

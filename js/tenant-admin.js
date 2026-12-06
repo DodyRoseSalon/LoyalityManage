@@ -9,6 +9,7 @@ let currentTenantIdActive = '';
 window.loadTenantAdminData = async function(tenantId) {
     if (!tenantId) return;
     currentTenantIdActive = tenantId;
+    window.currentTenantIdActive = tenantId;
     
     try {
         const tDoc = await getDoc(doc(db, "tenants", tenantId));
@@ -186,11 +187,11 @@ window.loadTenantServices = async function(tenantId) {
         snap.forEach(d => {
             const s = d.data();
             html += `<tr class="hover:bg-gray-50">
-                <td class="p-2 font-bold text-indigo-900">${s.name}</td>
-                <td class="p-2 text-emerald-600 font-bold">${s.price}</td>
-                <td class="p-2 text-gray-500">${s.notes || '--'}</td>
+                <td class="p-2 font-bold text-indigo-900">${esc(s.name)}</td>
+                <td class="p-2 text-emerald-600 font-bold">${esc(s.price)}</td>
+                <td class="p-2 text-gray-500">${esc(s.notes || '--')}</td>
                 <td class="p-2 text-center">
-                    <button onclick="deleteTenantService('${tenantId}', '${d.id}')" class="text-red-500 hover:text-red-700 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"><i class="fa-solid fa-trash-can"></i><span>حذف</span></button>
+                    <button onclick="deleteTenantService(${escJs(tenantId)}, ${escJs(d.id)})" class="text-red-500 hover:text-red-700 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"><i class="fa-solid fa-trash-can"></i><span>حذف</span></button>
                 </td>
             </tr>`;
         });
@@ -245,10 +246,10 @@ window.loadTenantOffers = async function(tenantId) {
             const o = d.data();
             html += `<div class="p-3 bg-gray-50 border rounded-xl flex justify-between items-center">
                 <div>
-                    <h6 class="font-bold text-indigo-900">${o.title}</h6>
-                    <p class="text-xs text-gray-500">${o.desc || ''}</p>
+                    <h6 class="font-bold text-indigo-900">${esc(o.title)}</h6>
+                    <p class="text-xs text-gray-500">${esc(o.desc || '')}</p>
                 </div>
-                <button onclick="deleteTenantOffer('${tenantId}', '${d.id}')" class="text-red-500 hover:text-red-700 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"><i class="fa-solid fa-trash-can"></i><span>حذف</span></button>
+                <button onclick="deleteTenantOffer(${escJs(tenantId)}, ${escJs(d.id)})" class="text-red-500 hover:text-red-700 text-xs font-semibold cursor-pointer inline-flex items-center gap-1"><i class="fa-solid fa-trash-can"></i><span>حذف</span></button>
             </div>`;
         });
         listEl.innerHTML = html;
@@ -318,8 +319,8 @@ window.loadTenantGallery = async function(tenantId) {
         snap.forEach(d => {
             const img = d.data();
             html += `<div class="relative group rounded-xl overflow-hidden border shadow-xs bg-white">
-                <img src="${img.url}" class="w-full h-32 object-cover">
-                <button onclick="deleteTenantGalleryImage('${tenantId}', '${d.id}')" class="absolute top-2 left-2 bg-red-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition shadow-md cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+                <img src="${safeUrl(img.url)}" class="w-full h-32 object-cover">
+                <button onclick="deleteTenantGalleryImage(${escJs(tenantId)}, ${escJs(d.id)})" class="absolute top-2 left-2 bg-red-600 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition shadow-md cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
             </div>`;
         });
         listEl.innerHTML = html;
@@ -419,10 +420,10 @@ window.renderTenantReportsDashboard = function(tenantId = currentTenantIdActive,
                 : 'مسجل';
             rowsHtml += `
                 <tr class="hover:bg-gray-50 text-xs">
-                    <td class="p-2.5 font-bold text-indigo-950">${c.name || '--'}</td>
-                    <td class="p-2.5 font-mono" dir="ltr">${c.phone || '--'}</td>
+                    <td class="p-2.5 font-bold text-indigo-950">${esc(c.name || '--')}</td>
+                    <td class="p-2.5 font-mono" dir="ltr">${esc(c.phone || '--')}</td>
                     <td class="p-2.5 font-extrabold text-emerald-700">${c.points || 0} نقطة</td>
-                    <td class="p-2.5 text-gray-600">${c.birthdate || '--'} / ${c.anniversary || '--'}</td>
+                    <td class="p-2.5 text-gray-600">${esc(c.birthdate || '--')} / ${esc(c.anniversary || '--')}</td>
                     <td class="p-2.5 text-gray-500">${activityLabel}</td>
                 </tr>
             `;
@@ -436,26 +437,26 @@ window.renderTenantReportsDashboard = function(tenantId = currentTenantIdActive,
                     <h4 class="font-extrabold text-sm text-indigo-950">${titleText}</h4>
                     <p class="text-[11px] text-gray-500">عدد السجلات: ${listToShow.length} • إجمالي نقاط المنشأة: ${totalPointsAll}</p>
                 </div>
-                <button type="button" onclick="window.exportTenantCustomersCSV('${reportTab}')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5">
+                <button type="button" onclick="window.exportTenantCustomersCSV(${escJs(reportTab)})" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5">
                     <i class="fa-solid fa-file-csv"></i>
                     <span>تصدير CSV</span>
                 </button>
             </div>
 
             <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-right">
-                <button type="button" onclick="window.renderTenantReportsDashboard('${tenantId}', 'all')" class="p-2.5 rounded-xl border text-xs transition cursor-pointer ${reportTab === 'all' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50/70 hover:bg-indigo-100 text-indigo-950'}">
+                <button type="button" onclick="window.renderTenantReportsDashboard(${escJs(tenantId)}, 'all')" class="p-2.5 rounded-xl border text-xs transition cursor-pointer ${reportTab === 'all' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50/70 hover:bg-indigo-100 text-indigo-950'}">
                     <div class="font-bold">1. العملاء والمحافظ</div>
                     <div class="text-sm font-extrabold mt-0.5">${allTenantCustomersCache.length} عميل</div>
                 </button>
-                <button type="button" onclick="window.renderTenantReportsDashboard('${tenantId}', 'birthdays')" class="p-2.5 rounded-xl border text-xs transition cursor-pointer ${reportTab === 'birthdays' ? 'bg-pink-600 text-white border-pink-600' : 'bg-pink-50/70 hover:bg-pink-100 text-pink-950'}">
+                <button type="button" onclick="window.renderTenantReportsDashboard(${escJs(tenantId)}, 'birthdays')" class="p-2.5 rounded-xl border text-xs transition cursor-pointer ${reportTab === 'birthdays' ? 'bg-pink-600 text-white border-pink-600' : 'bg-pink-50/70 hover:bg-pink-100 text-pink-950'}">
                     <div class="font-bold">2. أعياد ميلاد الشهر</div>
                     <div class="text-sm font-extrabold mt-0.5">${birthdayCustomers.length} عميل</div>
                 </button>
-                <button type="button" onclick="window.renderTenantReportsDashboard('${tenantId}', 'anniversaries')" class="p-2.5 rounded-xl border text-xs transition cursor-pointer ${reportTab === 'anniversaries' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50/70 hover:bg-amber-100 text-amber-950'}">
+                <button type="button" onclick="window.renderTenantReportsDashboard(${escJs(tenantId)}, 'anniversaries')" class="p-2.5 rounded-xl border text-xs transition cursor-pointer ${reportTab === 'anniversaries' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50/70 hover:bg-amber-100 text-amber-950'}">
                     <div class="font-bold">3. تواريخ الزواج بالشهر</div>
                     <div class="text-sm font-extrabold mt-0.5">${anniversaryCustomers.length} عميل</div>
                 </button>
-                <button type="button" onclick="window.renderTenantReportsDashboard('${tenantId}', 'activity')" class="p-2.5 rounded-xl border text-xs transition cursor-pointer ${reportTab === 'activity' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50/70 hover:bg-emerald-100 text-emerald-950'}">
+                <button type="button" onclick="window.renderTenantReportsDashboard(${escJs(tenantId)}, 'activity')" class="p-2.5 rounded-xl border text-xs transition cursor-pointer ${reportTab === 'activity' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50/70 hover:bg-emerald-100 text-emerald-950'}">
                     <div class="font-bold">4. حركة ونشاط النقاط</div>
                     <div class="text-sm font-extrabold mt-0.5">${totalPointsAll} نقطة</div>
                 </button>
@@ -535,13 +536,13 @@ window.renderTenantCustomersTable = function(customers) {
     
     customers.forEach(c => {
         html += `<tr class="hover:bg-gray-50">
-            <td class="p-3 font-bold text-indigo-900">${c.name || '--'}</td>
-            <td class="p-3 font-mono text-xs" dir="ltr">${c.phone || '--'}</td>
+            <td class="p-3 font-bold text-indigo-900">${esc(c.name || '--')}</td>
+            <td class="p-3 font-mono text-xs" dir="ltr">${esc(c.phone || '--')}</td>
             <td class="p-3 font-extrabold text-emerald-600">${c.points || 0} نقطة</td>
-            <td class="p-3 text-xs text-gray-600">${c.birthdate ? `<i class="fa-solid fa-cake-candles text-pink-500 ml-1"></i>${c.birthdate}` : '--'}</td>
-            <td class="p-3 text-xs text-gray-600">${c.anniversary ? `<i class="fa-solid fa-ring text-amber-500 ml-1"></i>${c.anniversary}` : '--'}</td>
+            <td class="p-3 text-xs text-gray-600">${c.birthdate ? `<i class="fa-solid fa-cake-candles text-pink-500 ml-1"></i>${esc(c.birthdate)}` : '--'}</td>
+            <td class="p-3 text-xs text-gray-600">${c.anniversary ? `<i class="fa-solid fa-ring text-amber-500 ml-1"></i>${esc(c.anniversary)}` : '--'}</td>
             <td class="p-3 text-center">
-                <button onclick="viewCustomerFullProfile('${c.id}')" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1"><i class="fa-regular fa-eye"></i><span>عرض الملف</span></button>
+                <button onclick="viewCustomerFullProfile(${escJs(c.id)})" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer inline-flex items-center gap-1"><i class="fa-regular fa-eye"></i><span>عرض الملف</span></button>
             </td>
         </tr>`;
     });
@@ -595,21 +596,21 @@ window.viewCustomerFullProfile = async function(customerId) {
         const data = userDoc.data();
         contentEl.innerHTML = `
             <div class="space-y-3 bg-gray-50 p-4 rounded-xl border">
-                <p><strong>الاسم الكامل:</strong> <span class="text-indigo-900 font-bold">${data.name || '--'}</span></p>
-                <p><strong>رقم الهاتف الأساسي:</strong> <span class="font-mono" dir="ltr">${data.phone || '--'}</span></p>
-                <p><strong>رقم الهاتف الإضافي:</strong> <span class="font-mono" dir="ltr">${data.secondaryPhone || '--'}</span></p>
-                <p><strong>البريد الإلكتروني:</strong> <span class="font-mono" dir="ltr">${data.email || '--'}</span></p>
-                <p><strong>النوع:</strong> ${data.gender || '--'}</p>
-                <p><strong>الدولة والمدينة:</strong> ${data.country || '--'} / ${data.city || '--'}</p>
-                <p><strong>العنوان بالتفصيل:</strong> ${data.address || '--'}</p>
-                <p><strong>تاريخ الميلاد:</strong> ${data.birthdate ? `<i class="fa-solid fa-cake-candles text-pink-500 ml-1"></i> ${data.birthdate}` : '--'}</p>
-                <p><strong>تاريخ المناسبة / الزواج:</strong> ${data.anniversary ? `<i class="fa-solid fa-ring text-amber-500 ml-1"></i> ${data.anniversary}` : '--'}</p>
-                <p><strong>الهوايات والاهتمامات:</strong> ${data.hobbies || '--'}</p>
+                <p><strong>الاسم الكامل:</strong> <span class="text-indigo-900 font-bold">${esc(data.name || '--')}</span></p>
+                <p><strong>رقم الهاتف الأساسي:</strong> <span class="font-mono" dir="ltr">${esc(data.phone || '--')}</span></p>
+                <p><strong>رقم الهاتف الإضافي:</strong> <span class="font-mono" dir="ltr">${esc(data.secondaryPhone || '--')}</span></p>
+                <p><strong>البريد الإلكتروني:</strong> <span class="font-mono" dir="ltr">${esc(data.email || '--')}</span></p>
+                <p><strong>النوع:</strong> ${esc(data.gender || '--')}</p>
+                <p><strong>الدولة والمدينة:</strong> ${esc(data.country || '--')} / ${esc(data.city || '--')}</p>
+                <p><strong>العنوان بالتفصيل:</strong> ${esc(data.address || '--')}</p>
+                <p><strong>تاريخ الميلاد:</strong> ${data.birthdate ? `<i class="fa-solid fa-cake-candles text-pink-500 ml-1"></i> ${esc(data.birthdate)}` : '--'}</p>
+                <p><strong>تاريخ المناسبة / الزواج:</strong> ${data.anniversary ? `<i class="fa-solid fa-ring text-amber-500 ml-1"></i> ${esc(data.anniversary)}` : '--'}</p>
+                <p><strong>الهوايات والاهتمامات:</strong> ${esc(data.hobbies || '--')}</p>
                 <p class="text-xs text-gray-400 pt-2 border-t">معرف النظام (UID): <span class="font-mono">${customerId}</span></p>
             </div>
         `;
     } catch (err) {
-        contentEl.innerHTML = `<p class="text-red-500 text-center py-4">حدث خطأ أثناء تحميل البيانات: ${err.message}</p>`;
+        contentEl.innerHTML = `<p class="text-red-500 text-center py-4">حدث خطأ أثناء تحميل البيانات: ${esc(err.message)}</p>`;
     }
 };
 

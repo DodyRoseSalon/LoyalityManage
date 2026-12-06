@@ -14,4 +14,6 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
+// نسخة ثانوية تُستخدم لإنشاء حسابات الموظفين دون تسجيل خروج المدير الحالي
+export const secondaryAuth = getAuth(initializeApp(firebaseConfig, "secondary"));
 export const db = getFirestore(app);

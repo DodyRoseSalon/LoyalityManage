@@ -1,11 +1,13 @@
 import { auth, db } from "./firebase-config.js";
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
-import { doc, setDoc, getDoc, collection, getDocs, increment, updateDoc } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { doc, setDoc, getDoc, increment, updateDoc } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import "./super-admin.js";
 import "./tenant-admin.js";
 import "./cashier-pos.js";
 import "./customer.js";
 import "./utils.js";
+import "./card-assets.js";
+import "./styles.js";
 
 let isRegisterMode = false;
 let isForgotMode = false;
@@ -22,11 +24,6 @@ window.switchUserRoleOrTenant = function(newRole, newTenantId) {
     localStorage.setItem("active_user_role", newRole);
     localStorage.setItem("active_facility_id", newTenantId);
     window.location.reload();
-};
-
-window.switchRoleFromDropdown = function(val) {
-    const [role, tenantId] = val.split('|');
-    window.switchUserRoleOrTenant(role, tenantId);
 };
 
 window.toggleRoleSwitcherMenu = function() {
@@ -356,10 +353,10 @@ onAuthStateChanged(auth, async (user) => {
                             : 'text-gray-700 hover:bg-gray-100 font-semibold';
                         return `
                             <button type="button"
-                                onclick="window.switchUserRoleOrTenant('${p.role}', '${p.facilityId}')"
+                                onclick="window.switchUserRoleOrTenant(${escJs(p.role)}, ${escJs(p.facilityId)})"
                                 class="w-full text-right px-3 py-2 rounded-lg text-xs transition cursor-pointer flex items-center justify-between ${activeClasses}">
-                                <span>${p.facilityName || p.facilityId}</span>
-                                <span class="text-[11px] opacity-80">(${p.role})</span>
+                                <span>${esc(p.facilityName || p.facilityId)}</span>
+                                <span class="text-[11px] opacity-80">(${esc(p.role)})</span>
                             </button>
                         `;
                     }).join('');

@@ -178,3 +178,16 @@ window.switchPortalTab = function(tabName, ev) {
         ev.currentTarget.classList.add('bg-indigo-600', 'theme-bg-primary', 'text-white', 'font-bold');
     }
 };
+// حماية XSS: تهريب النصوص القادمة من قاعدة البيانات قبل إدراجها في HTML
+window.esc = function(v) {
+    return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+};
+// تهريب قيمة لاستخدامها كوسيط نصي داخل onclick="..."
+window.escJs = function(v) {
+    return window.esc(JSON.stringify(String(v ?? '')));
+};
+// يسمح فقط بروابط http/https/tel/mailto لمنع javascript: في الروابط والصور
+window.safeUrl = function(u) {
+    const s = String(u ?? '').trim();
+    return /^(https?:|mailto:|tel:)/i.test(s) ? window.esc(s) : '#';
+};
