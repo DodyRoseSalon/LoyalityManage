@@ -155,7 +155,51 @@ function explain(err) {
     return ((err && err.message) || 'خطأ غير معروف') + (err && err.code ? ' [' + err.code + ']' : '');
 }
 
+
+// اختبار الصلاحيات (تشخيص): يكتب نصوصاً قصيرة ثم طويلة في مستند البطاقة ليعرف أين يبدأ الرفض، ثم يعيد الحالة السابقة.
+window.probeCardRules = async function() {
+    const tenantId = window.currentTenantIdActive;
+    if (!tenantId) return alert('لا توجد منشأة محددة');
+    if (!confirm('سيجرّب النظام الكتابة مؤقتاً في مستند صورة البطاقة ثم يعيده كما كان. متابعة؟')) return;
+    const ref = doc(db, "tenants", tenantId, "assets", "card");
+    const prev = await loadCardAsset(tenantId);
+    const lines = [];
+    const tiny = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const tests = [
+        ['1) صورة صغيرة جداً (1x1)', tiny],
+        ['2) نص بطول 50 ألف حرف', 'data:image/png;base64,' + 'A'.repeat(50000)],
+        ['3) نص بطول 150 ألف حرف', 'data:image/png;base64,' + 'A'.repeat(150000)]
+    ];
+    for (const [name, img] of tests) {
+        try {
+            await setDoc(ref, { type: 'image', image: img, updatedAt: new Date().toISOString() });
+            lines.push(name + ': نجح');
+        } catch (e) { lines.push(name + ': رُفض [' + (e.code || e.message) + ']'); }
+    }
+    try {
+        if (prev) await setDoc(ref, { type: 'image', image: prev.image, updatedAt: prev.updatedAt || new Date().toISOString() });
+        else await deleteDoc(ref);
+        lines.push('تمت إعادة الحالة السابقة');
+    } catch (e) { lines.push('تعذرت إعادة الحالة: ' + (e.code || e.message) + ' (احذف الصورة بزر الحذف)'); }
+    const st = document.getElementById('card-asset-status');
+    if (st) { st.style.whiteSpace = 'pre-line'; st.className = 'text-xs font-bold text-gray-800'; st.textContent = 'نتيجة الاختبار:\n' + lines.join('\n'); }
+    alert('نتيجة الاختبار:\n' + lines.join('\n'));
+    window.loadCardAssetPreview();
+};
+
+function injectProbeButton() {
+    const rm = document.getElementById('card-asset-remove-btn');
+    if (!rm || document.getElementById('card-asset-probe-btn')) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.id = 'card-asset-probe-btn';
+    b.className = 'px-4 py-2 rounded-xl bg-gray-100 text-gray-700 border text-xs font-bold cursor-pointer';
+    b.textContent = 'اختبار الصلاحيات (تشخيص)';
+    b.onclick = window.probeCardRules;
+    rm.parentNode.appendChild(b);
+}
+
 window.loadCardAssetPreview = async function() {
+    injectProbeButton();
     pendingImage = null; setSaveEnabled(false);
     const tenantId = window.currentTenantIdActive;
     if (!tenantId) { status('لم يتم تحديد المنشأة.', 'err'); return; }
