@@ -5,12 +5,22 @@ let html5QrCode = null;
 let activePosCustomerUid = null;
 let activeTenantRules = { currencyPerPoint: 10, pointValue: 1, minRedemption: 50 };
 let currentTenantCurrency = 'ريال سعودي';
+// معرف المنشأة الحقيقي للكاشير (يُحدد من بيانات الحساب بعد التحقق من وجود المنشأة).
+// لا نعتمد أبدا على نص عنصر الصفحة (كان يعطي '--' فتُكتب النقاط في منشأة وهمية).
+let cashierTenantId = null;
+function resolveTenantId(passedId) {
+    const bad = (v) => !v || v === '--' || v === '1001' || /[\/\s]/.test(v);
+    if (cashierTenantId && !bad(cashierTenantId)) return cashierTenantId;
+    if (!bad(passedId)) return passedId;
+    return null;
+}
 
 window.loadCashierDashboard = async function(currentUserTenantId) {
     if (!currentUserTenantId) return;
     try {
         const tDoc = await getDoc(doc(db, "tenants", currentUserTenantId));
         if (tDoc.exists()) {
+            cashierTenantId = currentUserTenantId;
             const data = tDoc.data();
             if(document.getElementById('cashier-tenant-name')) {
                 document.getElementById('cashier-tenant-name').innerText = data.businessName || currentUserTenantId;
@@ -68,6 +78,8 @@ function stopCamera() {
 }
 
 window.posFindCustomer = async function(currentUserTenantId) {
+    currentUserTenantId = resolveTenantId(currentUserTenantId);
+    if (!currentUserTenantId) return alert('تعذر تحديد المنشأة الحالية. اضغط خروج ثم تبديل المستخدم وسجّل الدخول من جديد.');
     stopCamera();
     const searchVal = document.getElementById('pos-customer-uid').value.trim();
     if (!searchVal) return alert('الرجاء مسح الكود بالكاميرا أو إدخال معرف العميل أو رقم الهاتف.');
@@ -133,6 +145,8 @@ window.resetPosSession = function() {
 };
 
 window.posEarnPoints = async function(currentUserTenantId) {
+    currentUserTenantId = resolveTenantId(currentUserTenantId);
+    if (!currentUserTenantId) return alert('تعذر تحديد المنشأة الحالية. اضغط خروج ثم تبديل المستخدم وسجّل الدخول من جديد.');
     if (!activePosCustomerUid) return;
     const amount = Number(document.getElementById('pos-amount-input').value);
     if (amount <= 0) return alert('الرجاء إدخال مبلغ فاتورة صحيح.');
@@ -191,6 +205,8 @@ window.posEarnPoints = async function(currentUserTenantId) {
 };
 
 window.posRedeemPoints = async function(currentUserTenantId) {
+    currentUserTenantId = resolveTenantId(currentUserTenantId);
+    if (!currentUserTenantId) return alert('تعذر تحديد المنشأة الحالية. اضغط خروج ثم تبديل المستخدم وسجّل الدخول من جديد.');
     if (!activePosCustomerUid) return;
     const servicePrice = Number(document.getElementById('pos-service-price-input').value);
     if (servicePrice <= 0) return alert('الرجاء إدخال قيمة الخدمة الفعلية.');
@@ -239,4 +255,5 @@ window.posRedeemPoints = async function(currentUserTenantId) {
     document.getElementById('pos-c-points').innerText = remainingPts;
     document.getElementById('pos-service-price-input').value = '';
 };
+
 
