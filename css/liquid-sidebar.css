@@ -1,0 +1,34 @@
+/* liquid-sidebar.css: dark glass sidebar with a white rail; the active/hovered item becomes a white tab that merges into the rail
+   with curved joins. Colors come from the theme variables (--theme-gradient, --theme-primary). Visual only, no data. */
+#tenant-admin-sidebar.liquid-nav {
+  --liq-rail: 22px; --liq-r: 14px;
+  position: relative; background: var(--theme-gradient); background-color: var(--theme-primary);
+  border: 1px solid rgba(255,255,255,.18); box-shadow: 0 12px 30px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.2);
+  padding: 14px 14px 14px 14px; padding-left: calc(var(--liq-rail) + 12px); overflow: visible;
+}
+#tenant-admin-sidebar.liquid-nav::before { /* frosted sheen */
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,0) 45%);
+}
+#tenant-admin-sidebar.liquid-nav > .liq-head { border-color: rgba(255,255,255,.15) !important; position: relative; z-index: 2; }
+#tenant-admin-sidebar.liquid-nav > .liq-head span { color: rgba(255,255,255,.7) !important; }
+.liq-rail { position: absolute; left: 0; top: 14px; bottom: 14px; width: var(--liq-rail); background: #fff; border-radius: 0 var(--liq-r) var(--liq-r) 0; z-index: 0; }
+.liq-tab { position: absolute; left: 0; top: 0; right: 14px; height: 40px; background: #fff; border-radius: 0 var(--liq-r) var(--liq-r) 0; z-index: 0;
+  transition: transform .35s cubic-bezier(.3,1.2,.4,1), height .3s ease; will-change: transform; }
+.liq-tab::before, .liq-tab::after { content: ''; position: absolute; left: var(--liq-rail); width: var(--liq-r); height: var(--liq-r); pointer-events: none; }
+.liq-tab::before { top: calc(var(--liq-r) * -1); background: radial-gradient(circle at top right, transparent var(--liq-r), #fff calc(var(--liq-r) + .5px)); }
+.liq-tab::after { bottom: calc(var(--liq-r) * -1); background: radial-gradient(circle at bottom right, transparent var(--liq-r), #fff calc(var(--liq-r) + .5px)); }
+#tenant-admin-sidebar.liquid-nav .admin-tab-btn { position: relative; z-index: 1; background: rgba(255,255,255,.1) !important; color: #fff !important;
+  border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: color .2s ease, background-color .2s ease, transform .2s ease; }
+#tenant-admin-sidebar.liquid-nav .admin-tab-btn.liq-on { background: transparent !important; border-color: transparent; color: var(--theme-primary) !important; font-weight: 800; }
+#tenant-admin-sidebar.liquid-nav .admin-tab-btn.theme-bg-primary:not(.liq-on) { background: rgba(255,255,255,.1) !important; color: #fff !important; }
+.liq-toggle { position: relative; z-index: 2; }
+
+/* collapsed: slim pill with icons only */
+#tenant-admin-sidebar.liquid-nav.liq-collapsed { width: 76px; margin-inline: auto; padding-right: 10px; border-radius: 9999px; }
+#tenant-admin-sidebar.liquid-nav.liq-collapsed .admin-tab-btn span,
+#tenant-admin-sidebar.liquid-nav.liq-collapsed > .liq-head span { display: none; }
+#tenant-admin-sidebar.liquid-nav.liq-collapsed .admin-tab-btn { justify-content: center; padding-inline: 0; }
+#tenant-admin-sidebar.liquid-nav.liq-collapsed .liq-tab { right: 8px; }
+
+@media (prefers-reduced-motion: reduce) { .liq-tab { transition: none; } }
