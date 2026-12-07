@@ -607,7 +607,21 @@ window.closeCustomerDetailsModal = function() {
 const tsEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TIER_RIBBON = ['blue', 'silver', 'gold', 'teal'];
 
+function relabelBaseRules() {
+    const set = (inputId, text) => {
+        const inp = document.getElementById(inputId);
+        const lab = inp && inp.parentElement ? inp.parentElement.querySelector('label') : null;
+        if (lab) lab.textContent = text;
+    };
+    set('rule-currency-per-point', 'النسبة الأساسية: قيمة الإنفاق لكل 1 نقطة (تُستخدم إذا المستويات متوقفة أو إذا تُركت نسبة المستوى فارغة)');
+    set('rule-point-value', 'قيمة استبدال النقطة الواحدة (لكل المستويات)');
+    set('rule-min-redemption', 'الحد الأدنى للنقاط المطلوبة للاستبدال (لكل المستويات)');
+    set('rule-welcome-points', 'النقاط التشجيعية للعملاء الجدد (لكل المستويات)');
+    set('rule-referral-points', 'نقاط مكافأة الإحالة للعميل الداعي (لكل المستويات)');
+}
+
 window.renderTierSettings = function(tenantId, rules) {
+    relabelBaseRules();
     const host = document.getElementById('admin-tab-rules');
     if (!host) return;
     let card = document.getElementById('tier-settings-card');
@@ -632,6 +646,7 @@ window.renderTierSettings = function(tenantId, rules) {
                 ${i === 0 ? '<div class="text-xs text-gray-500 self-end pb-2">كل عميل يبدأ من هذا المستوى</div>'
                            : `<div><label class="block text-xs font-semibold text-gray-700 mb-1">عدد الفواتير للوصول لهذا المستوى</label><input type="number" min="1" class="${input} t-min" value="${Number(t.minInvoices) || ''}"></div>`}
                 <div><label class="block text-xs font-semibold text-gray-700 mb-1">نقاط لكل 100 من قيمة الفاتورة (فارغ = النسبة الأساسية)</label><input type="number" min="0" step="0.1" class="${input} t-rate" value="${t.pointsPer100 ?? ''}"></div>
+                <div class="sm:col-span-2 text-xs font-bold text-emerald-700 bg-emerald-50 rounded-lg px-3 py-2 t-eff"></div>
                 <div><label class="block text-xs font-semibold text-gray-700 mb-1">هدايا المستوى (نص حر)</label><input type="text" maxlength="200" class="${input} t-gift" value="${tsEsc(t.gift || '')}"></div>
                 <div><label class="block text-xs font-semibold text-gray-700 mb-1">هدية شهرية: نقاط (0 = بدون)</label><input type="number" min="0" class="${input} t-mpts" value="${Number(t.monthlyGiftPoints) || 0}"></div>
                 <div><label class="block text-xs font-semibold text-gray-700 mb-1">هدية شهرية: نص (اختياري)</label><input type="text" maxlength="120" class="${input} t-mtxt" value="${tsEsc(t.monthlyGiftText || '')}"></div>
@@ -667,6 +682,19 @@ window.renderTierSettings = function(tenantId, rules) {
             <button type="button" id="tier-save-btn" class="w-full bg-indigo-600 theme-bg-primary text-white py-2.5 rounded-lg font-semibold text-sm transition cursor-pointer flex items-center justify-center gap-2"><i class="fa-solid fa-floppy-disk"></i><span>حفظ إعدادات المستويات</span></button>
         </div>`;
     const q = (id) => document.getElementById(id);
+    // النسبة الفعلية لكل مستوى: نسبة المستوى إن وُجدت، وإلا النسبة الأساسية (قيمة الإنفاق لكل 1 نقطة)
+    const basePer = Number(rules.currencyPerPoint) > 0 ? Number(rules.currencyPerPoint) : 10;
+    const fmt = (n) => String(Math.round(n * 100) / 100);
+    const updateEff = (el) => {
+        const v = el.querySelector('.t-rate').value.trim();
+        const box = el.querySelector('.t-eff');
+        if (v === '') box.textContent = `النسبة المستخدمة: ${fmt(100 / basePer)} نقطة لكل 100 (النسبة الأساسية: كل ${fmt(basePer)} = نقطة)`;
+        else box.textContent = `النسبة المستخدمة: ${fmt(Number(v))} نقطة لكل 100 (نسبة هذا المستوى)`;
+    };
+    card.querySelectorAll('.tier-level').forEach(el => {
+        updateEff(el);
+        el.querySelector('.t-rate').addEventListener('input', () => updateEff(el));
+    });
     q('tier-enabled').onchange = (e) => q('tier-body').classList.toggle('hidden', !e.target.checked);
     q('tier-count').onchange = (e) => {
         const n = Number(e.target.value);

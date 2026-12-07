@@ -1,37 +1,44 @@
-/* motion.css v2: light UI motion.
-   - Normal setting: fade + rise / pop on entrance, hover lift, press shrink, ribbon sweep.
-   - If the device asks for reduced motion (Windows "Animation effects" off, phone "Reduce motion"): only a short fade, no movement, no loops. */
-@keyframes ui-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes ui-pop  { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+/* motion.css v3: clearly visible but tasteful UI motion.
+   Normal setting: rise/pop entrances with stagger, one-time shine on cards, hover lift, press shrink, ribbon sweep.
+   Reduced-motion setting: a short fade only (no movement, no loops). */
+@keyframes ui-rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes ui-pop  { from { opacity: 0; transform: scale(.94) translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes ui-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
-@keyframes ribbon-sweep { 0% { transform: translateX(-120%); } 55%,100% { transform: translateX(120%); } }
+@keyframes ui-pulse { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
+@keyframes ribbon-sweep { 0% { transform: translateX(-130%); } 50%,100% { transform: translateX(130%); } }
+@keyframes card-shine { 0% { transform: translateX(-130%); } 100% { transform: translateX(130%); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .admin-tab-content, #pos-active-session, #customer-tenant-portal { animation: ui-pop .3s ease-out; }
-  .bg-white.rounded-2xl { animation: ui-rise .35s ease-out backwards; }
-  .loyalty-card { animation: ui-rise .4s ease-out backwards; }
-  .loyalty-card:nth-child(2) { animation-delay: .08s; }
-  .loyalty-card:nth-child(3) { animation-delay: .16s; }
-  .loyalty-card:nth-child(n+4) { animation-delay: .24s; }
-  .statement-row { animation: ui-rise .3s ease-out backwards; }
-  .statement-row:nth-child(2) { animation-delay: .04s; }
-  .statement-row:nth-child(3) { animation-delay: .08s; }
-  .statement-row:nth-child(4) { animation-delay: .12s; }
-  .statement-row:nth-child(5) { animation-delay: .16s; }
-  .statement-row:nth-child(n+6) { animation-delay: .2s; }
+  .admin-tab-content, #pos-active-session, #customer-tenant-portal { animation: ui-pop .5s cubic-bezier(.2,.8,.2,1); }
+  .bg-white.rounded-2xl, .theme-bg-light.rounded-xl { animation: ui-rise .55s cubic-bezier(.2,.8,.2,1) backwards; }
+  .grid > .bg-white.rounded-2xl:nth-child(2) { animation-delay: .1s; }
+  .grid > .bg-white.rounded-2xl:nth-child(3) { animation-delay: .2s; }
+  .loyalty-card { animation: ui-rise .6s cubic-bezier(.2,.8,.2,1) backwards; }
+  .loyalty-card:nth-child(2) { animation-delay: .12s; }
+  .loyalty-card:nth-child(3) { animation-delay: .24s; }
+  .loyalty-card:nth-child(n+4) { animation-delay: .36s; }
+  .loyalty-card::after { content: ''; position: absolute; inset: 0; z-index: 15; pointer-events: none;
+    background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.28) 50%, transparent 60%);
+    transform: translateX(-130%); animation: card-shine 1.1s ease-out .7s 1 forwards; }
+  .statement-row { animation: ui-rise .45s cubic-bezier(.2,.8,.2,1) backwards; }
+  .statement-row:nth-child(2) { animation-delay: .06s; }
+  .statement-row:nth-child(3) { animation-delay: .12s; }
+  .statement-row:nth-child(4) { animation-delay: .18s; }
+  .statement-row:nth-child(5) { animation-delay: .24s; }
+  .statement-row:nth-child(n+6) { animation-delay: .3s; }
 
-  button, .loyalty-card, .admin-tab-btn { transition: transform .15s ease, box-shadow .2s ease, background-color .15s ease, opacity .15s ease; }
-  button:hover:not(:disabled) { transform: translateY(-1px); }
-  button:active:not(:disabled) { transform: scale(.96); }
-  .loyalty-card:hover { box-shadow: 0 14px 28px rgba(0,0,0,.28); }
+  button, .loyalty-card, .admin-tab-btn { transition: transform .18s ease, box-shadow .25s ease, background-color .15s ease, opacity .15s ease; }
+  button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,.15); }
+  button:active:not(:disabled) { transform: scale(.94); box-shadow: none; }
+  .loyalty-card:hover { transform: translateY(-4px) scale(1.02); box-shadow: 0 18px 34px rgba(0,0,0,.32); }
+  .loyalty-card:active { transform: scale(.98); }
 
   .tier-ribbon::before { content: ''; position: absolute; inset: 0; z-index: 1;
-    background: linear-gradient(100deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%);
-    animation: ribbon-sweep 4.5s ease-in-out infinite; pointer-events: none; }
-  #portal-tab-statement > p.text-gray-400 { animation: ui-pulse 1.2s ease-in-out infinite; }
+    background: linear-gradient(100deg, transparent 35%, rgba(255,255,255,.65) 50%, transparent 65%);
+    animation: ribbon-sweep 3.5s ease-in-out infinite; pointer-events: none; }
+  #portal-tab-statement > p.text-gray-400 { animation: ui-pulse 1.1s ease-in-out infinite; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-tab-content, #pos-active-session, #customer-tenant-portal, .bg-white.rounded-2xl, .loyalty-card, .statement-row { animation: ui-fade .2s ease-out; }
+  .admin-tab-content, #pos-active-session, #customer-tenant-portal, .bg-white.rounded-2xl, .loyalty-card, .statement-row { animation: ui-fade .3s ease-out; }
 }
