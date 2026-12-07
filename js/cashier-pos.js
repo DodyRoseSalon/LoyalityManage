@@ -1,5 +1,5 @@
 import { db } from "./firebase-config.js";
-import { collection, doc, getDoc, setDoc, updateDoc, getDocs } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { collection, doc, getDoc, setDoc, updateDoc, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 
 let html5QrCode = null;
 let activePosCustomerUid = null;
@@ -77,14 +77,15 @@ window.posFindCustomer = async function(currentUserTenantId) {
         let userDoc = await getDoc(doc(db, "users", customerUid));
 
         if (!userDoc.exists() || userDoc.data().role !== 'customer') {
-            const usersSnap = await getDocs(collection(db, "users"));
+            // Search by phone inside THIS facility's own customer wallets only (no scan of all users)
             let foundUser = null;
-            usersSnap.forEach(d => {
-                const u = d.data();
-                if (u.role === 'customer' && (u.phone === searchVal || u.secondaryPhone === searchVal)) {
-                    foundUser = { id: d.id, ...u };
-                }
-            });
+            const walletsCol = collection(db, "tenants", currentUserTenantId, "customers");
+            for (const field of ['phone', 'secondaryPhone']) {
+                if (foundUser) break;
+                const q = query(walletsCol, where(field, '==', searchVal), limit(1));
+                const snap = await getDocs(q);
+                snap.forEach(d => { foundUser = { id: d.id }; });
+            }
 
             if (foundUser) {
                 customerUid = foundUser.id;

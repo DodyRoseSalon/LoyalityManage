@@ -240,13 +240,8 @@ window.handleAuth = async function(e) {
                 lastVisit: new Date().toISOString()
             });
 
-            if (referrerUid && referrerUid !== userCred.user.uid && referralPts > 0) {
-                const refWalletRef = doc(db, "tenants", targetTenant, "customers", referrerUid);
-                const refWalletSnap = await getDoc(refWalletRef);
-                if (refWalletSnap.exists()) {
-                    await updateDoc(refWalletRef, { points: increment(referralPts) });
-                }
-            }
+            // Referral points are paused: a customer account must not edit another customer's wallet.
+            // (Security v6 rules block it.) It will return later through a safe server-side step.
 
             if (window.AndroidBridge && typeof window.AndroidBridge.saveUserEmail === 'function') {
                 try {
