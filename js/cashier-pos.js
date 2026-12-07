@@ -1,5 +1,5 @@
-import { db } from "./firebase-config.js";
-import { collection, doc, getDoc, setDoc, updateDoc, getDocs, query, where, limit } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { db, auth } from "./firebase-config.js";
+import { collection, doc, getDoc, setDoc, updateDoc, getDocs, query, where, limit, writeBatch } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 
 let html5QrCode = null;
 let activePosCustomerUid = null;
@@ -151,21 +151,39 @@ window.posEarnPoints = async function(currentUserTenantId) {
         newPoints += (walletDoc.data().points || 0);
     }
 
-    await setDoc(walletRef, {
-        name: userData.name,
-        phone: userData.phone || '',
-        secondaryPhone: userData.secondaryPhone || '',
-        email: userData.email,
-        gender: userData.gender || '',
-        country: userData.country || '',
-        city: userData.city || '',
-        address: userData.address || '',
-        birthdate: userData.birthdate || '',
-        anniversary: userData.anniversary || '',
-        hobbies: userData.hobbies || '',
-        points: newPoints,
-        lastVisit: new Date().toISOString()
-    }, { merge: true });
+    try {
+        const nowIso = new Date().toISOString();
+        const batch = writeBatch(db);
+        batch.set(walletRef, {
+            name: userData.name,
+            phone: userData.phone || '',
+            secondaryPhone: userData.secondaryPhone || '',
+            email: userData.email,
+            gender: userData.gender || '',
+            country: userData.country || '',
+            city: userData.city || '',
+            address: userData.address || '',
+            birthdate: userData.birthdate || '',
+            anniversary: userData.anniversary || '',
+            hobbies: userData.hobbies || '',
+            points: newPoints,
+            lastVisit: nowIso
+        }, { merge: true });
+        // كشف الحساب: سجل الحركة يُكتب مع تغيير الرصيد في عملية واحدة
+        if (earnedPoints > 0) {
+            batch.set(doc(collection(walletRef, "transactions")), {
+                type: 'earn',
+                points: earnedPoints,
+                amount: amount,
+                balanceAfter: newPoints,
+                createdAt: nowIso,
+                by: auth.currentUser ? auth.currentUser.uid : ''
+            });
+        }
+        await batch.commit();
+    } catch (err) {
+        return alert('تعذر حفظ العملية (قد يكون الرصيد تغيّر من جهاز آخر). أعد البحث عن العميل وحاول مرة ثانية. ' + err.message);
+    }
 
     alert(`تم بنجاح منح العميل ${earnedPoints} نقطة! الرصيد الإجمالي بالمحفظة: ${newPoints} نقطة.`);
     document.getElementById('pos-c-points').innerText = newPoints;
@@ -196,12 +214,29 @@ window.posRedeemPoints = async function(currentUserTenantId) {
     }
 
     const remainingPts = currentPts - requiredPoints;
-    await updateDoc(walletRef, {
-        points: remainingPts,
-        lastVisit: new Date().toISOString()
-    });
+    try {
+        const nowIso = new Date().toISOString();
+        const batch = writeBatch(db);
+        batch.update(walletRef, {
+            points: remainingPts,
+            lastVisit: nowIso
+        });
+        // كشف الحساب: سجل الحركة يُكتب مع تغيير الرصيد في عملية واحدة
+        batch.set(doc(collection(walletRef, "transactions")), {
+            type: 'redeem',
+            points: requiredPoints,
+            amount: servicePrice,
+            balanceAfter: remainingPts,
+            createdAt: nowIso,
+            by: auth.currentUser ? auth.currentUser.uid : ''
+        });
+        await batch.commit();
+    } catch (err) {
+        return alert('تعذر حفظ العملية (قد يكون الرصيد تغيّر من جهاز آخر). أعد البحث عن العميل وحاول مرة ثانية. ' + err.message);
+    }
 
     alert(`تم استبدال وخصم ${requiredPoints} نقطة مقابل الخدمة بقيمة ${servicePrice} ${currentTenantCurrency}! الرصيد المتبقي: ${remainingPts} نقطة.`);
     document.getElementById('pos-c-points').innerText = remainingPts;
     document.getElementById('pos-service-price-input').value = '';
 };
+

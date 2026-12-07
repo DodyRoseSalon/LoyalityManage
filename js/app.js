@@ -1,6 +1,6 @@
 import { auth, db } from "./firebase-config.js";
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
-import { doc, setDoc, getDoc, increment, updateDoc } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { doc, setDoc, getDoc, increment, updateDoc, writeBatch } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import "./super-admin.js";
 import "./tenant-admin.js";
 import "./cashier-pos.js";
@@ -40,12 +40,53 @@ document.addEventListener('click', function(e) {
     }
 });
 
-window.exitApp = function() {
+// إغلاق التطبيق فعلياً (كما كان سابقاً)
+window.closeAppNow = function() {
     if (window.AndroidBridge && typeof window.AndroidBridge.closeApp === 'function') {
         window.AndroidBridge.closeApp();
     } else {
         window.close();
     }
+};
+
+// تبديل المستخدم: تسجيل خروج من الحساب الحالي ثم فتح شاشة الدخول
+// (الدخول التلقائي يبقى كما هو ما لم يختر المستخدم "تبديل المستخدم")
+window.switchUser = async function() {
+    try {
+        await signOut(auth);
+    } catch (e) {
+        console.error(e);
+    }
+    ['active_user_role', 'active_facility_id', 'active_facility_name', 'current_user_uid',
+     'current_user_email', 'current_user_name', 'user_permissions'].forEach(k => localStorage.removeItem(k));
+    window.location.reload();
+};
+
+window.closeExitMenu = function() {
+    const m = document.getElementById('exit-menu-overlay');
+    if (m) m.remove();
+};
+
+// زر "خروج" يعرض الخيارين: تبديل المستخدم أو إغلاق التطبيق
+window.exitApp = function() {
+    if (document.getElementById('exit-menu-overlay')) return;
+    const who = (auth.currentUser && auth.currentUser.email) ? auth.currentUser.email : '';
+    const overlay = document.createElement('div');
+    overlay.id = 'exit-menu-overlay';
+    overlay.className = 'fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center p-4';
+    overlay.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-xs p-5 space-y-3 text-center">
+            <h4 class="font-extrabold text-gray-800">خيارات الخروج</h4>
+            ${who ? `<p class="text-xs text-gray-500" dir="ltr">${esc(who)}</p>` : ''}
+            <button type="button" id="exit-menu-switch" class="w-full bg-indigo-600 text-white py-2.5 rounded-xl text-sm font-bold cursor-pointer">تبديل المستخدم (تسجيل خروج)</button>
+            <button type="button" id="exit-menu-close" class="w-full bg-red-50 text-red-600 py-2.5 rounded-xl text-sm font-bold cursor-pointer">إغلاق التطبيق (ويبقى الدخول التلقائي)</button>
+            <button type="button" id="exit-menu-cancel" class="w-full bg-gray-100 text-gray-700 py-2.5 rounded-xl text-sm font-semibold cursor-pointer">إلغاء</button>
+        </div>`;
+    document.body.appendChild(overlay);
+    document.getElementById('exit-menu-switch').addEventListener('click', window.switchUser);
+    document.getElementById('exit-menu-close').addEventListener('click', function() { window.closeExitMenu(); window.closeAppNow(); });
+    document.getElementById('exit-menu-cancel').addEventListener('click', window.closeExitMenu);
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) window.closeExitMenu(); });
 };
 
 window.toggleSidebarDrawer = function(mode = 'tenant', forceState = null) {
@@ -223,7 +264,10 @@ window.handleAuth = async function(e) {
                 referralPts = tenantDoc.data().loyaltyRules.referralPoints ?? 25;
             }
 
-            await setDoc(doc(db, "tenants", targetTenant, "customers", userCred.user.uid), {
+            const signupNow = new Date().toISOString();
+            const signupWalletRef = doc(db, "tenants", targetTenant, "customers", userCred.user.uid);
+            const signupBatch = writeBatch(db);
+            signupBatch.set(signupWalletRef, {
                 name,
                 phone,
                 secondaryPhone,
@@ -237,8 +281,19 @@ window.handleAuth = async function(e) {
                 birthdate: '',
                 anniversary: '',
                 hobbies: '',
-                lastVisit: new Date().toISOString()
+                lastVisit: signupNow
             });
+            // كشف الحساب: حركة النقاط الترحيبية (تُكتب مع المحفظة في عملية واحدة)
+            if (Number(welcomePts) > 0) {
+                signupBatch.set(doc(signupWalletRef, "transactions", "welcome"), {
+                    type: 'welcome',
+                    points: Number(welcomePts),
+                    balanceAfter: Number(welcomePts),
+                    createdAt: signupNow,
+                    note: 'نقاط ترحيبية'
+                });
+            }
+            await signupBatch.commit();
 
             // Referral points are paused: a customer account must not edit another customer's wallet.
             // (Security v6 rules block it.) It will return later through a safe server-side step.
@@ -392,3 +447,4 @@ onAuthStateChanged(auth, async (user) => {
         currentUserTenantId = null;
     }
 });
+

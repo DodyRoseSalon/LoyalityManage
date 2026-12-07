@@ -1,5 +1,5 @@
 import { db, auth } from "./firebase-config.js";
-import { collection, doc, getDoc, setDoc, updateDoc, getDocs } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { collection, doc, getDoc, setDoc, updateDoc, getDocs, writeBatch, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { loadCardAsset } from "./card-assets.js";
 
 window.saveCustomerProfile = async function(e) {
@@ -88,7 +88,9 @@ window.joinNewTenant = async function(e) {
             ? Number(tenantData.loyaltyRules.welcomePoints)
             : 50;
 
-        await setDoc(walletRef, {
+        const joinNow = new Date().toISOString();
+        const joinBatch = writeBatch(db);
+        joinBatch.set(walletRef, {
             name: userData.name || '',
             phone: userData.phone || '',
             secondaryPhone: userData.secondaryPhone || '',
@@ -101,9 +103,20 @@ window.joinNewTenant = async function(e) {
             birthdate: userData.birthdate || '',
             anniversary: userData.anniversary || '',
             hobbies: userData.hobbies || '',
-            joinedAt: new Date().toISOString(),
-            lastVisit: new Date().toISOString()
+            joinedAt: joinNow,
+            lastVisit: joinNow
         });
+        // كشف الحساب: حركة النقاط الترحيبية (تُكتب مع المحفظة في عملية واحدة)
+        if (welcomePts > 0) {
+            joinBatch.set(doc(walletRef, "transactions", "welcome"), {
+                type: 'welcome',
+                points: welcomePts,
+                balanceAfter: welcomePts,
+                createdAt: joinNow,
+                note: 'نقاط ترحيبية'
+            });
+        }
+        await joinBatch.commit();
 
         const existingTenants = Array.isArray(userData.joinedTenants) ? userData.joinedTenants : [];
         if (!existingTenants.includes(tenantId)) {
@@ -199,7 +212,7 @@ window.loadCustomerDashboard = async function(userId) {
                         : '';
                     const pad = hasImg ? 'p-3' : 'p-5';
                     walletsHtml += `
-                        <div onclick="openCustomerTenantPortal(${escJs(tenantId)})" data-has-card-image="${hasImg ? '1' : '0'}"
+                        <div onclick="openCustomerTenantPortal(${escJs(tenantId)}, true)" data-has-card-image="${hasImg ? '1' : '0'}"
                              class="loyalty-card snap-start shrink-0 w-[280px] sm:w-[320px] h-[180px] sm:h-[200px] isolate bg-gradient-to-br ${gradientClass} text-white ${pad} rounded-2xl border shadow-xl cursor-pointer transform transition-all duration-300 hover:scale-[1.02] flex flex-col justify-between relative overflow-hidden">
                             ${imgLayer}
                             ${shade}
@@ -211,7 +224,7 @@ window.loadCustomerDashboard = async function(userId) {
                             <div class="flex justify-between items-end z-10 ${hasImg ? '' : 'pt-2 border-t border-white/15'}">
                                 <div class="min-w-0 text-[11px] text-white/90">
                                     ${hasImg ? `<h5 class="text-sm font-black truncate max-w-[170px]">${esc(tenantData.businessName)}</h5>` : ''}
-                                    <span>انقر لاستعراض الخدمات</span>
+                                    <span>انقر لعرض كشف النقاط والخدمات</span>
                                 </div>
                                 <div class="text-left shrink-0">
                                     <span class="text-2xl font-black leading-none">${pts}</span>
@@ -249,10 +262,81 @@ window.loadCustomerDashboard = async function(userId) {
     }
 };
 
-window.openCustomerTenantPortal = async function(tenantId) {
+// ===== كشف حساب النقاط لكل منشأة =====
+function ensureStatementTab() {
+    if (document.getElementById('portal-tab-statement')) return;
+    const firstBtn = document.querySelector('#customer-tenant-portal .portal-tab-btn');
+    const firstContent = document.getElementById('portal-tab-about');
+    if (!firstBtn || !firstContent) return;
+    const btn = document.createElement('button');
+    btn.id = 'portal-tab-statement-btn';
+    btn.type = 'button';
+    btn.className = 'portal-tab-btn px-4 py-2 rounded-xl text-sm font-semibold bg-gray-100 text-gray-700 cursor-pointer transition whitespace-nowrap flex items-center gap-1.5';
+    btn.innerHTML = '<i class="fa-solid fa-receipt"></i><span>كشف النقاط</span>';
+    btn.addEventListener('click', function(ev) { switchPortalTab('statement', ev); });
+    firstBtn.parentNode.insertBefore(btn, firstBtn);
+    const panel = document.createElement('div');
+    panel.id = 'portal-tab-statement';
+    panel.className = 'portal-tab-content hidden space-y-2 text-sm';
+    firstContent.parentNode.insertBefore(panel, firstContent);
+}
+
+function fmtStatementDate(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('ar-SA-u-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit' })
+        + ' ' + d.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+}
+
+async function loadPointsStatement(tenantId, uid, currency) {
+    const panel = document.getElementById('portal-tab-statement');
+    if (!panel) return;
+    panel.innerHTML = '<p class="text-gray-400">جاري تحميل كشف النقاط...</p>';
+    try {
+        const q = query(collection(db, "tenants", tenantId, "customers", uid, "transactions"), orderBy("createdAt", "desc"), limit(50));
+        const snap = await getDocs(q);
+        if (snap.empty) {
+            panel.innerHTML = '<p class="text-gray-500 text-sm py-4 text-center">لا توجد حركات مسجلة بعد. تظهر هنا الحركات الجديدة (كسب واستبدال النقاط) ابتداءً من تفعيل هذه الميزة.</p>';
+            return;
+        }
+        const labels = { earn: 'نقاط مكتسبة', redeem: 'نقاط مستبدلة', welcome: 'نقاط ترحيبية' };
+        let html = '';
+        snap.forEach(d => {
+            const t = d.data();
+            const plus = t.type !== 'redeem';
+            const sign = plus ? '+' : '-';
+            const color = plus ? 'text-emerald-600' : 'text-red-600';
+            const amountLine = (t.amount && t.type !== 'welcome')
+                ? `<span class="text-[11px] text-gray-500">${t.type === 'redeem' ? 'قيمة الخدمة' : 'مبلغ الفاتورة'}: ${esc(t.amount)} ${esc(currency)}</span>` : '';
+            html += `<div class="p-3 bg-gray-50 rounded-xl border border-gray-100 flex justify-between items-center gap-3">
+                <div class="min-w-0">
+                    <div class="font-bold text-gray-800">${esc(labels[t.type] || t.type)}</div>
+                    <div class="text-[11px] text-gray-500">${esc(fmtStatementDate(t.createdAt))}</div>
+                    ${amountLine}
+                </div>
+                <div class="text-left shrink-0">
+                    <div class="text-lg font-black ${color}" dir="ltr">${sign}${esc(t.points)}</div>
+                    <div class="text-[11px] text-gray-500">الرصيد بعدها: ${esc(t.balanceAfter)}</div>
+                </div>
+            </div>`;
+        });
+        html += '<p class="text-[11px] text-gray-400 pt-2 text-center">آخر 50 حركة. الحركات القديمة قبل تفعيل الكشف غير معروضة.</p>';
+        panel.innerHTML = html;
+    } catch (e) {
+        panel.innerHTML = '<p class="text-red-500 text-sm py-4">تعذر تحميل كشف النقاط.</p>';
+    }
+}
+
+window.openCustomerTenantPortal = async function(tenantId, showStatement) {
     const portalEl = document.getElementById('customer-tenant-portal');
     if (!portalEl) return;
     portalEl.classList.remove('hidden');
+    ensureStatementTab();
+    if (showStatement) {
+        const stBtn = document.getElementById('portal-tab-statement-btn');
+        switchPortalTab('statement', { currentTarget: stBtn });
+        portalEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
     document.getElementById('portal-tenant-id-label').innerText = tenantId;
 
     const currentUid = auth.currentUser ? auth.currentUser.uid : '';
@@ -323,6 +407,8 @@ window.openCustomerTenantPortal = async function(tenantId) {
             document.getElementById('portal-tenant-points-badge').innerText = `${walletSnap.data().points || 0} نقطة`;
         }
     } catch (e) {}
+
+    if (auth.currentUser) loadPointsStatement(tenantId, auth.currentUser.uid, tenantCurrency);
 
     const srvEl = document.getElementById('portal-tab-services');
     srvEl.innerHTML = 'جاري التحميل...';
