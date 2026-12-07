@@ -1,6 +1,7 @@
 import { db, auth } from "./firebase-config.js";
-import { collection, doc, getDoc, setDoc, updateDoc, getDocs, writeBatch, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { collection, doc, getDoc, setDoc, updateDoc, getDocs, writeBatch, query, orderBy, limit, startAfter } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { loadCardAsset } from "./card-assets.js";
+import { getLoyaltyStatus } from "./loyalty-data.js";
 
 window.saveCustomerProfile = async function(e) {
     e.preventDefault();
@@ -196,7 +197,11 @@ window.loadCustomerDashboard = async function(userId) {
                     foundAny = true;
                     syncedTenantIds.push(tenantId);
                     const wData = custWalletDoc.data();
-                    const pts = wData.points || 0;
+                    let loyalty = null;
+                    try { loyalty = await getLoyaltyStatus(tenantId, userId, tenantData.loyaltyRules, wData); } catch (e) {}
+                    const pts = loyalty ? loyalty.active : (wData.points || 0);
+                    const ribbon = (loyalty && loyalty.cfg.enabled && loyalty.tier)
+                        ? `<div class="tier-ribbon tier-${['blue','silver','gold','teal'][loyalty.tierIdx] || 'blue'}"><i>${'★'.repeat(loyalty.tierIdx + 1)}</i><span>${esc(loyalty.tier.name)}</span></div>` : '';
                     if (!defaultTenantId) defaultTenantId = tenantId;
 
                     // تدرج البطاقة الافتراضي (يُغطّى بصورة المنشأة إن وُجدت)
@@ -216,6 +221,7 @@ window.loadCustomerDashboard = async function(userId) {
                              class="loyalty-card snap-start shrink-0 w-[280px] sm:w-[320px] h-[180px] sm:h-[200px] isolate bg-gradient-to-br ${gradientClass} text-white ${pad} rounded-2xl border shadow-xl cursor-pointer transform transition-all duration-300 hover:scale-[1.02] flex flex-col justify-between relative overflow-hidden">
                             ${imgLayer}
                             ${shade}
+                            ${ribbon}
                             <div class="flex justify-between items-center z-10">
                                 <span class="bg-black/35 backdrop-blur-md text-white text-[10px] font-mono px-2.5 py-1 rounded-md tracking-wider">${esc(tenantId)}</span>
                                 <span class="text-xs text-white font-medium ${hasImg ? 'bg-black/35 backdrop-blur-md px-2 py-0.5 rounded-md' : 'text-white/90'}">${esc(tenantData.country || '')}</span>
@@ -288,43 +294,106 @@ function fmtStatementDate(iso) {
         + ' ' + d.toLocaleTimeString('ar-SA-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
 }
 
+const STATEMENT_PAGE_SIZE = 50;
+let statementCursor = null;
+let statementCtx = null;
+
+function statementRowHtml(t, currency) {
+    const labels = { earn: 'نقاط مكتسبة', redeem: 'نقاط مستبدلة', welcome: 'نقاط ترحيبية', gift: 'هدية', expire: 'نقاط منتهية' };
+    const plus = t.type !== 'redeem' && t.type !== 'expire';
+    const sign = plus ? '+' : '-';
+    const color = plus ? 'text-emerald-600' : 'text-red-600';
+    const amountLine = (t.amount && t.type !== 'welcome')
+        ? `<span class="text-[11px] text-gray-500">${t.type === 'redeem' ? 'قيمة الخدمة' : 'مبلغ الفاتورة'}: ${esc(t.amount)} ${esc(currency)}</span>` : '';
+    return `<div class="statement-row p-3 bg-gray-50 rounded-xl border border-gray-100 flex justify-between items-center gap-3">
+        <div class="min-w-0">
+            <div class="font-bold text-gray-800">${esc(labels[t.type] || t.type)}</div>
+            <div class="text-[11px] text-gray-500">${esc(fmtStatementDate(t.createdAt))}</div>
+            ${amountLine}
+        </div>
+        <div class="text-left shrink-0">
+            <div class="text-lg font-black ${color}" dir="ltr">${sign}${esc(t.points)}</div>
+            <div class="text-[11px] text-gray-500">الرصيد بعدها: ${esc(t.balanceAfter)}</div>
+        </div>
+    </div>`;
+}
+
+async function fetchStatementPage() {
+    const c = statementCtx;
+    const base = collection(db, "tenants", c.tenantId, "customers", c.uid, "transactions");
+    const q = statementCursor
+        ? query(base, orderBy("createdAt", "desc"), startAfter(statementCursor), limit(STATEMENT_PAGE_SIZE))
+        : query(base, orderBy("createdAt", "desc"), limit(STATEMENT_PAGE_SIZE));
+    return await getDocs(q);
+}
+
+function statementFooter(hasMore) {
+    return hasMore
+        ? '<button id="statement-more-btn" onclick="loadMoreStatement()" class="w-full mt-2 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-bold">عرض المزيد</button>'
+        : '<p class="text-[11px] text-gray-400 pt-2 text-center">لا توجد حركات أخرى. الحركات القديمة قبل تفعيل الكشف غير معروضة.</p>';
+}
+
 async function loadPointsStatement(tenantId, uid, currency) {
     const panel = document.getElementById('portal-tab-statement');
     if (!panel) return;
+    statementCtx = { tenantId, uid, currency };
+    statementCursor = null;
     panel.innerHTML = '<p class="text-gray-400">جاري تحميل كشف النقاط...</p>';
     try {
-        const q = query(collection(db, "tenants", tenantId, "customers", uid, "transactions"), orderBy("createdAt", "desc"), limit(50));
-        const snap = await getDocs(q);
+        const snap = await fetchStatementPage();
         if (snap.empty) {
             panel.innerHTML = '<p class="text-gray-500 text-sm py-4 text-center">لا توجد حركات مسجلة بعد. تظهر هنا الحركات الجديدة (كسب واستبدال النقاط) ابتداءً من تفعيل هذه الميزة.</p>';
             return;
         }
-        const labels = { earn: 'نقاط مكتسبة', redeem: 'نقاط مستبدلة', welcome: 'نقاط ترحيبية' };
-        let html = '';
-        snap.forEach(d => {
-            const t = d.data();
-            const plus = t.type !== 'redeem';
-            const sign = plus ? '+' : '-';
-            const color = plus ? 'text-emerald-600' : 'text-red-600';
-            const amountLine = (t.amount && t.type !== 'welcome')
-                ? `<span class="text-[11px] text-gray-500">${t.type === 'redeem' ? 'قيمة الخدمة' : 'مبلغ الفاتورة'}: ${esc(t.amount)} ${esc(currency)}</span>` : '';
-            html += `<div class="p-3 bg-gray-50 rounded-xl border border-gray-100 flex justify-between items-center gap-3">
-                <div class="min-w-0">
-                    <div class="font-bold text-gray-800">${esc(labels[t.type] || t.type)}</div>
-                    <div class="text-[11px] text-gray-500">${esc(fmtStatementDate(t.createdAt))}</div>
-                    ${amountLine}
-                </div>
-                <div class="text-left shrink-0">
-                    <div class="text-lg font-black ${color}" dir="ltr">${sign}${esc(t.points)}</div>
-                    <div class="text-[11px] text-gray-500">الرصيد بعدها: ${esc(t.balanceAfter)}</div>
-                </div>
-            </div>`;
-        });
-        html += '<p class="text-[11px] text-gray-400 pt-2 text-center">آخر 50 حركة. الحركات القديمة قبل تفعيل الكشف غير معروضة.</p>';
+        let html = '<div id="statement-rows" class="space-y-2">';
+        snap.forEach(d => { html += statementRowHtml(d.data(), currency); });
+        html += '</div><div id="statement-footer">' + statementFooter(snap.size === STATEMENT_PAGE_SIZE) + '</div>';
+        statementCursor = snap.docs[snap.docs.length - 1];
         panel.innerHTML = html;
     } catch (e) {
         panel.innerHTML = '<p class="text-red-500 text-sm py-4">تعذر تحميل كشف النقاط.</p>';
     }
+}
+
+window.loadMoreStatement = async function() {
+    if (!statementCtx || !statementCursor) return;
+    const btn = document.getElementById('statement-more-btn');
+    if (btn) { btn.disabled = true; btn.innerText = 'جاري التحميل...'; }
+    try {
+        const snap = await fetchStatementPage();
+        const rows = document.getElementById('statement-rows');
+        let html = '';
+        snap.forEach(d => { html += statementRowHtml(d.data(), statementCtx.currency); });
+        if (rows) rows.insertAdjacentHTML('beforeend', html);
+        if (!snap.empty) statementCursor = snap.docs[snap.docs.length - 1];
+        const footer = document.getElementById('statement-footer');
+        if (footer) footer.innerHTML = statementFooter(snap.size === STATEMENT_PAGE_SIZE);
+    } catch (e) {
+        if (btn) { btn.disabled = false; btn.innerText = 'تعذر التحميل، اضغط للمحاولة مرة ثانية'; }
+    }
+};
+
+function renderPortalLoyaltyInfo(st) {
+    const badge = document.getElementById('portal-tenant-points-badge');
+    if (!badge || !badge.parentElement) return;
+    let box = document.getElementById('portal-loyalty-info');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'portal-loyalty-info';
+        box.className = 'w-full text-xs space-y-1 mt-2 basis-full';
+        badge.parentElement.appendChild(box);
+    }
+    let h = '';
+    if (st.cfg.enabled && st.tier) {
+        h += `<div><span class="tier-chip tier-${['blue','silver','gold','teal'][st.tierIdx] || 'blue'}">${'★'.repeat(st.tierIdx + 1)} ${esc(st.tier.name)}</span> <span class="text-gray-600">عدد الفواتير: ${st.count}${st.next ? ` | يتبقى ${st.next.remaining} للمستوى «${esc(st.next.name)}»` : ''}</span></div>`;
+        if (st.tier.gift) h += `<div class="text-gray-600">هدايا مستواك: ${esc(st.tier.gift)}</div>`;
+        const mg = [st.tier.monthlyGiftPoints > 0 ? st.tier.monthlyGiftPoints + ' نقطة' : '', st.tier.monthlyGiftText].filter(Boolean).join(' + ');
+        if (mg) h += `<div class="text-gray-600">هدية شهرية: ${esc(mg)}${st.giftDue ? ' (متاحة هذا الشهر، اطلبها من الكاشير)' : ' (تم استلامها هذا الشهر)'}</div>`;
+    }
+    if (st.cfg.expiryDays > 0 && st.nextExpiry) {
+        h += `<div class="text-gray-600">${st.nextExpiry.points} نقطة تنتهي بتاريخ ${st.nextExpiry.date.toLocaleDateString('ar-SA-u-nu-latn')}</div>`;
+    }
+    box.innerHTML = h;
 }
 
 window.openCustomerTenantPortal = async function(tenantId, showStatement) {
@@ -372,11 +441,13 @@ window.openCustomerTenantPortal = async function(tenantId, showStatement) {
     }
 
     let tenantCurrency = 'ريال';
+    let portalLoyaltyRules = null;
     try {
         const tDoc = await getDoc(doc(db, "tenants", tenantId));
         if (tDoc.exists()) {
             const data = tDoc.data();
             tenantCurrency = data.currency || 'ريال';
+            portalLoyaltyRules = data.loyaltyRules || null;
             document.getElementById('portal-tenant-title').innerText = data.businessName || tenantId;
 
             const refBonus = (data.loyaltyRules && data.loyaltyRules.referralPoints !== undefined) ? data.loyaltyRules.referralPoints : 25;
@@ -404,7 +475,13 @@ window.openCustomerTenantPortal = async function(tenantId, showStatement) {
 
         const walletSnap = await getDoc(doc(db, "tenants", tenantId, "customers", currentUid));
         if (walletSnap.exists()) {
-            document.getElementById('portal-tenant-points-badge').innerText = `${walletSnap.data().points || 0} نقطة`;
+            let shown = walletSnap.data().points || 0;
+            try {
+                const st = await getLoyaltyStatus(tenantId, currentUid, portalLoyaltyRules, walletSnap.data());
+                shown = st.active;
+                renderPortalLoyaltyInfo(st);
+            } catch (e) {}
+            document.getElementById('portal-tenant-points-badge').innerText = `${shown} نقطة`;
         }
     } catch (e) {}
 

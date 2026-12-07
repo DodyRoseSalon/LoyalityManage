@@ -1,0 +1,11 @@
+/* loyalty-ui.css: tier ribbon and chips. Colors are fixed per level position (1 blue, 2 silver, 3 gold, 4 teal). */
+.tier-ribbon{position:absolute;top:30px;left:-46px;width:190px;transform:rotate(-45deg);text-align:center;padding:5px 0;z-index:20;
+  display:flex;flex-direction:column;line-height:1.15;font-weight:800;box-shadow:0 2px 5px rgba(0,0,0,.4);overflow:hidden;pointer-events:none}
+.tier-ribbon i{font-style:normal;font-size:10px;letter-spacing:3px;opacity:.9}
+.tier-ribbon span{font-size:14px;padding:0 24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tier-ribbon::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 2px,transparent 2px 8px);pointer-events:none}
+.tier-blue{background:linear-gradient(135deg,#60a5fa,#1d4ed8);color:#fff}
+.tier-silver{background:linear-gradient(135deg,#f1f5f9,#94a3b8 55%,#cbd5e1);color:#1e293b}
+.tier-gold{background:linear-gradient(135deg,#fde68a,#d4a017 55%,#b45309);color:#3b2600}
+.tier-teal{background:linear-gradient(135deg,#0f766e,#0b3b46 55%,#134e4a);color:#e0fbff}
+.tier-chip{display:inline-block;padding:1px 10px;border-radius:9999px;font-size:11px;font-weight:800}

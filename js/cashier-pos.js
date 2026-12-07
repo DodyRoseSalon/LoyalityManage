@@ -1,10 +1,78 @@
 import { db, auth } from "./firebase-config.js";
 import { collection, doc, getDoc, setDoc, updateDoc, getDocs, query, where, limit, writeBatch } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { tiersConfig, earnedPointsFor, invoiceCounts } from "./loyalty-core.js";
+import { getLoyaltyStatus, applyExpiry, grantMonthlyGift } from "./loyalty-data.js";
 
 let html5QrCode = null;
 let activePosCustomerUid = null;
 let activeTenantRules = { currencyPerPoint: 10, pointValue: 1, minRedemption: 50 };
 let currentTenantCurrency = 'ريال سعودي';
+let activeLoyalty = null; // آخر حالة ولاء للعميل المعروض (المستوى، الرصيد الفعّال، هدية الشهر)
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function renderLoyaltyBox() {
+    let box = document.getElementById('pos-loyalty-box');
+    if (!box) {
+        const anchor = document.getElementById('pos-c-details');
+        if (!anchor || !anchor.parentElement) return;
+        box = document.createElement('div');
+        box.id = 'pos-loyalty-box';
+        box.className = 'mt-2 text-xs space-y-1';
+        anchor.parentElement.appendChild(box);
+    }
+    const st = activeLoyalty;
+    let h = '';
+    if (st && st.cfg.enabled && st.tier) {
+        h += `<div><span class="tier-chip tier-${['blue','silver','gold','teal'][st.tierIdx] || 'blue'}">${'★'.repeat(st.tierIdx + 1)} ${escHtml(st.tier.name)}</span> <span class="text-gray-600">عدد الفواتير: ${st.count}${st.next ? ` | يتبقى ${st.next.remaining} للمستوى «${escHtml(st.next.name)}»` : ''}</span></div>`;
+        if (st.tier.gift) h += `<div class="text-gray-600">هدايا المستوى: ${escHtml(st.tier.gift)}</div>`;
+        if (st.giftDue) {
+            const what = [st.giftDue.points > 0 ? st.giftDue.points + ' نقطة' : '', st.giftDue.text].filter(Boolean).join(' + ');
+            h += `<div><button onclick="posGrantMonthlyGift()" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1 rounded-lg font-bold cursor-pointer">منح هدية هذا الشهر: ${escHtml(what)}</button></div>`;
+        }
+    }
+    if (st && st.cfg.expiryDays > 0) {
+        if (st.expiredNow > 0) h += `<div class="text-red-600">نقاط منتهية الصلاحية (${st.expiredNow}) ستُخصم من الرصيد عند أول عملية.</div>`;
+        if (st.nextExpiry) h += `<div class="text-gray-600">${st.nextExpiry.points} نقطة تنتهي بتاريخ ${st.nextExpiry.date.toLocaleDateString('ar-SA-u-nu-latn')}</div>`;
+    }
+    box.innerHTML = h;
+}
+
+// قبل أي منح أو استبدال: تسجيل النقاط المنتهية في كشف الحساب (تبقى في السجل ولا تُحذف)
+async function settleExpiry(tenantId, uid) {
+    const walletSnap = await getDoc(doc(db, "tenants", tenantId, "customers", uid));
+    const wallet = walletSnap.exists() ? walletSnap.data() : null;
+    if (!wallet) return null;
+    const st = await getLoyaltyStatus(tenantId, uid, activeTenantRules, wallet);
+    if (st.expiredNow > 0) {
+        wallet.points = await applyExpiry(tenantId, uid, st.expiredNow, Number(wallet.points) || 0, auth.currentUser ? auth.currentUser.uid : '');
+    }
+    return { wallet, st };
+}
+
+window.posGrantMonthlyGift = async function() {
+    const tenantId = resolveTenantId(null);
+    if (!tenantId || !activePosCustomerUid || !activeLoyalty || !activeLoyalty.giftDue) return;
+    try {
+        const settled = await settleExpiry(tenantId, activePosCustomerUid);
+        if (!settled) return alert('لا توجد محفظة لهذا العميل في الفرع.');
+        const fresh = await getLoyaltyStatus(tenantId, activePosCustomerUid, activeTenantRules, settled.wallet);
+        if (!fresh.giftDue) { activeLoyalty = fresh; renderLoyaltyBox(); return alert('تم منح هدية هذا الشهر من قبل.'); }
+        const after = await grantMonthlyGift(tenantId, activePosCustomerUid, Number(settled.wallet.points) || 0, fresh.giftDue, auth.currentUser ? auth.currentUser.uid : '');
+        document.getElementById('pos-c-points').innerText = after;
+        await refreshLoyalty(tenantId, activePosCustomerUid);
+        alert('تم منح هدية هذا الشهر.');
+    } catch (err) {
+        alert('تعذر منح الهدية: ' + err.message);
+    }
+};
+
+async function refreshLoyalty(tenantId, uid) {
+    const w = await getDoc(doc(db, "tenants", tenantId, "customers", uid));
+    if (!w.exists()) return;
+    activeLoyalty = await getLoyaltyStatus(tenantId, uid, activeTenantRules, w.data());
+    document.getElementById('pos-c-points').innerText = activeLoyalty.active;
+    renderLoyaltyBox();
+}
 // معرف المنشأة الحقيقي للكاشير (يُحدد من بيانات الحساب بعد التحقق من وجود المنشأة).
 // لا نعتمد أبدا على نص عنصر الصفحة (كان يعطي '--' فتُكتب النقاط في منشأة وهمية).
 let cashierTenantId = null;
@@ -115,7 +183,8 @@ window.posFindCustomer = async function(currentUserTenantId) {
 
         const walletRef = doc(db, "tenants", currentUserTenantId, "customers", customerUid);
         const walletDoc = await getDoc(walletRef);
-        let currentPoints = walletDoc.exists() ? (walletDoc.data().points || 0) : 0;
+        activeLoyalty = walletDoc.exists() ? await getLoyaltyStatus(currentUserTenantId, customerUid, activeTenantRules, walletDoc.data()) : null;
+        let currentPoints = activeLoyalty ? activeLoyalty.active : 0;
 
         document.getElementById('pos-c-name').innerText = userData.name;
         document.getElementById('pos-c-phone').innerText = `هاتف: ${userData.phone || '--'} ${userData.secondaryPhone ? `| إضافي: ${userData.secondaryPhone}` : ''}`;
@@ -128,6 +197,7 @@ window.posFindCustomer = async function(currentUserTenantId) {
         document.getElementById('pos-c-details').innerText = detailsText || 'لا توجد تفاصيل إضافية مسجلة';
 
         document.getElementById('pos-c-points').innerText = currentPoints;
+        renderLoyaltyBox();
         document.getElementById('pos-active-session').classList.remove('hidden');
     } catch (err) {
         alert('خطأ أثناء البحث عن العميل: ' + err.message);
@@ -136,6 +206,8 @@ window.posFindCustomer = async function(currentUserTenantId) {
 
 window.resetPosSession = function() {
     activePosCustomerUid = null;
+    activeLoyalty = null;
+    renderLoyaltyBox();
     const input = document.getElementById('pos-customer-uid');
     input.value = '';
     document.getElementById('pos-active-session').classList.add('hidden');
@@ -151,11 +223,16 @@ window.posEarnPoints = async function(currentUserTenantId) {
     const amount = Number(document.getElementById('pos-amount-input').value);
     if (amount <= 0) return alert('الرجاء إدخال مبلغ فاتورة صحيح.');
 
-    const currencyPerPoint = activeTenantRules.currencyPerPoint || 10;
-    const earnedPoints = Math.floor(amount / currencyPerPoint);
-
     const walletRef = doc(db, "tenants", currentUserTenantId, "customers", activePosCustomerUid);
+    try {
+        await settleExpiry(currentUserTenantId, activePosCustomerUid);
+    } catch (err) {
+        return alert('تعذر تحديث النقاط المنتهية: ' + err.message);
+    }
     const walletDoc = await getDoc(walletRef);
+    // المستوى الحالي (قبل هذه الفاتورة) يحدد نسبة النقاط
+    const status = await getLoyaltyStatus(currentUserTenantId, activePosCustomerUid, activeTenantRules, walletDoc.exists() ? walletDoc.data() : null);
+    const earnedPoints = earnedPointsFor(activeTenantRules, status.cfg, status.tierIdx, amount);
 
     let newPoints = earnedPoints;
     const userDoc = await getDoc(doc(db, "users", activePosCustomerUid));
@@ -201,6 +278,7 @@ window.posEarnPoints = async function(currentUserTenantId) {
 
     alert(`تم بنجاح منح العميل ${earnedPoints} نقطة! الرصيد الإجمالي بالمحفظة: ${newPoints} نقطة.`);
     document.getElementById('pos-c-points').innerText = newPoints;
+    try { await refreshLoyalty(currentUserTenantId, activePosCustomerUid); } catch (e) {}
     document.getElementById('pos-amount-input').value = '';
 };
 
@@ -216,6 +294,11 @@ window.posRedeemPoints = async function(currentUserTenantId) {
     const requiredPoints = Math.ceil(servicePrice / pointValue);
 
     const walletRef = doc(db, "tenants", currentUserTenantId, "customers", activePosCustomerUid);
+    try {
+        await settleExpiry(currentUserTenantId, activePosCustomerUid);
+    } catch (err) {
+        return alert('تعذر تحديث النقاط المنتهية: ' + err.message);
+    }
     const walletDoc = await getDoc(walletRef);
 
     if (!walletDoc.exists()) return alert('لا توجد محفظة لهذا العميل في الفرع.');
@@ -254,6 +337,8 @@ window.posRedeemPoints = async function(currentUserTenantId) {
     alert(`تم استبدال وخصم ${requiredPoints} نقطة مقابل الخدمة بقيمة ${servicePrice} ${currentTenantCurrency}! الرصيد المتبقي: ${remainingPts} نقطة.`);
     document.getElementById('pos-c-points').innerText = remainingPts;
     document.getElementById('pos-service-price-input').value = '';
+    try { await refreshLoyalty(currentUserTenantId, activePosCustomerUid); } catch (e) {}
 };
+
 
 
