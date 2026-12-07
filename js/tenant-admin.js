@@ -27,8 +27,8 @@ window.loadTenantAdminData = async function(tenantId) {
             document.getElementById('rule-min-redemption').value = data.loyaltyRules.minRedemption || 50;
             document.getElementById('rule-welcome-points').value = data.loyaltyRules.welcomePoints || 50;
             document.getElementById('rule-referral-points').value = data.loyaltyRules.referralPoints || 25;
-            document.getElementById('rule-expiry-days').value = data.loyaltyRules.expiryDays || 365;
         }
+        if (typeof window.renderTierSettings === 'function') window.renderTierSettings(tenantId, data.loyaltyRules || {});
 
         const directLink = `${window.location.origin}${window.location.pathname}?tenant=${tenantId}`;
         const directLinkInput = document.getElementById('tenant-direct-reg-link');
@@ -64,19 +64,17 @@ window.saveTenantLoyaltyRules = async function(e, tenantId) {
     e.preventDefault();
     if (!tenantId) return;
 
+    // حقول محددة فقط (مسارات منقطة) كي لا تُمسح إعدادات المستويات والصلاحية المحفوظة
     const loyaltyRules = {
-        currencyPerPoint: Number(document.getElementById('rule-currency-per-point').value),
-        pointValue: Number(document.getElementById('rule-point-value').value),
-        minRedemption: Number(document.getElementById('rule-min-redemption').value),
-        welcomePoints: Number(document.getElementById('rule-welcome-points').value),
-        referralPoints: Number(document.getElementById('rule-referral-points').value),
-        expiryDays: Number(document.getElementById('rule-expiry-days').value)
+        'loyaltyRules.currencyPerPoint': Number(document.getElementById('rule-currency-per-point').value),
+        'loyaltyRules.pointValue': Number(document.getElementById('rule-point-value').value),
+        'loyaltyRules.minRedemption': Number(document.getElementById('rule-min-redemption').value),
+        'loyaltyRules.welcomePoints': Number(document.getElementById('rule-welcome-points').value),
+        'loyaltyRules.referralPoints': Number(document.getElementById('rule-referral-points').value)
     };
 
     try {
-        await updateDoc(doc(db, "tenants", tenantId), {
-            loyaltyRules
-        });
+        await updateDoc(doc(db, "tenants", tenantId), loyaltyRules);
         
         alert('تم حفظ ضوابط الولاء بنجاح!');
     } catch (err) {
@@ -602,4 +600,118 @@ window.viewCustomerFullProfile = async function(customerId) {
 window.closeCustomerDetailsModal = function() {
     const modal = document.getElementById('customer-details-modal');
     if (modal) modal.classList.add('hidden');
+};
+
+
+// ---------------- مستويات العملاء وهدايا الشهر وصلاحية النقاط (كلها بيد مدير المنشأة) ----------------
+const tsEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const TIER_RIBBON = ['blue', 'silver', 'gold', 'teal'];
+
+window.renderTierSettings = function(tenantId, rules) {
+    const host = document.getElementById('admin-tab-rules');
+    if (!host) return;
+    let card = document.getElementById('tier-settings-card');
+    if (!card) {
+        card = document.createElement('div');
+        card.id = 'tier-settings-card';
+        card.className = 'bg-white p-6 rounded-2xl shadow-md border border-gray-100';
+        host.appendChild(card);
+    }
+    const enabled = rules.tiersEnabled === true;
+    const tiers = Array.isArray(rules.tiers) ? rules.tiers.slice(0, 4) : [];
+    const count = Math.min(4, Math.max(1, tiers.length || 1));
+    const win = Number(rules.tierWindowDays) || 0;
+    const input = 'w-full px-3 py-2 border rounded-lg text-sm bg-gray-50 outline-none';
+    let levels = '';
+    for (let i = 0; i < 4; i++) {
+        const t = tiers[i] || {};
+        levels += `<div class="tier-level border rounded-xl p-3 space-y-2 ${i >= count ? 'hidden' : ''}" data-level="${i}">
+            <div class="flex items-center gap-2"><span class="tier-chip tier-${TIER_RIBBON[i]}">${'★'.repeat(i + 1)} المستوى ${i + 1}</span></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div><label class="block text-xs font-semibold text-gray-700 mb-1">اسم المستوى</label><input type="text" maxlength="30" class="${input} t-name" value="${tsEsc(t.name || '')}"></div>
+                ${i === 0 ? '<div class="text-xs text-gray-500 self-end pb-2">كل عميل يبدأ من هذا المستوى</div>'
+                           : `<div><label class="block text-xs font-semibold text-gray-700 mb-1">عدد الفواتير للوصول لهذا المستوى</label><input type="number" min="1" class="${input} t-min" value="${Number(t.minInvoices) || ''}"></div>`}
+                <div><label class="block text-xs font-semibold text-gray-700 mb-1">نقاط لكل 100 من قيمة الفاتورة (فارغ = النسبة الأساسية)</label><input type="number" min="0" step="0.1" class="${input} t-rate" value="${t.pointsPer100 ?? ''}"></div>
+                <div><label class="block text-xs font-semibold text-gray-700 mb-1">هدايا المستوى (نص حر)</label><input type="text" maxlength="200" class="${input} t-gift" value="${tsEsc(t.gift || '')}"></div>
+                <div><label class="block text-xs font-semibold text-gray-700 mb-1">هدية شهرية: نقاط (0 = بدون)</label><input type="number" min="0" class="${input} t-mpts" value="${Number(t.monthlyGiftPoints) || 0}"></div>
+                <div><label class="block text-xs font-semibold text-gray-700 mb-1">هدية شهرية: نص (اختياري)</label><input type="text" maxlength="120" class="${input} t-mtxt" value="${tsEsc(t.monthlyGiftText || '')}"></div>
+            </div>
+        </div>`;
+    }
+    card.innerHTML = `
+        <h4 class="text-base font-bold theme-text-dark mb-1 flex items-center gap-2"><i class="fa-solid fa-medal theme-text-primary"></i><span>مستويات العملاء والهدايا وصلاحية النقاط</span></h4>
+        <p class="text-xs text-gray-500 mb-3">كل شيء هنا من تحديدك. إذا كانت المستويات متوقفة يبقى كل العملاء بنفس النسبة الأساسية.</p>
+        <div class="space-y-3">
+            <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" id="tier-enabled" ${enabled ? 'checked' : ''}> تفعيل مستويات العملاء</label>
+            <div id="tier-body" class="space-y-3 ${enabled ? '' : 'hidden'}">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">عدد المستويات</label>
+                        <select id="tier-count" class="${input}">${[1,2,3,4].map(n => `<option value="${n}" ${n === count ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">فترة احتساب الفواتير</label>
+                        <select id="tier-window-sel" class="${input}">
+                            <option value="0" ${win === 0 ? 'selected' : ''}>بدون فترة (طوال الوقت)</option>
+                            ${[90,180,365].map(n => `<option value="${n}" ${win === n ? 'selected' : ''}>آخر ${n} يوم</option>`).join('')}
+                            <option value="custom" ${win && ![90,180,365].includes(win) ? 'selected' : ''}>عدد أيام آخر</option>
+                        </select>
+                        <input type="number" id="tier-window-custom" min="1" max="3650" placeholder="عدد الأيام" class="${input} mt-1 ${win && ![90,180,365].includes(win) ? '' : 'hidden'}" value="${win && ![90,180,365].includes(win) ? win : ''}"></div>
+                    <div><label class="block text-xs font-semibold text-gray-700 mb-1">أقل قيمة فاتورة تُحتسب (اختياري)</label>
+                        <input type="number" id="tier-min-amount" min="0" class="${input}" value="${Number(rules.minInvoiceAmount) || 0}"></div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="tier-levels">${levels}</div>
+            </div>
+            <div class="border-t pt-3">
+                <label class="block text-xs font-semibold text-gray-700 mb-1">انتهاء صلاحية النقاط بعد (أيام، 0 = بدون انتهاء)</label>
+                <input type="number" id="tier-expiry-days" min="0" max="3650" class="${input}" value="${Number(rules.pointsExpiryDays) || 0}">
+                <p class="text-[11px] text-gray-500 mt-1">النقاط المنتهية تبقى في كشف الحساب كحركة «نقاط منتهية» ولا تُحذف. تُسجَّل عند أول عملية للعميل في الكاشير، ويظهر الرصيد الفعّال للعميل مباشرة.</p>
+            </div>
+            <button type="button" id="tier-save-btn" class="w-full bg-indigo-600 theme-bg-primary text-white py-2.5 rounded-lg font-semibold text-sm transition cursor-pointer flex items-center justify-center gap-2"><i class="fa-solid fa-floppy-disk"></i><span>حفظ إعدادات المستويات</span></button>
+        </div>`;
+    const q = (id) => document.getElementById(id);
+    q('tier-enabled').onchange = (e) => q('tier-body').classList.toggle('hidden', !e.target.checked);
+    q('tier-count').onchange = (e) => {
+        const n = Number(e.target.value);
+        card.querySelectorAll('.tier-level').forEach(el => el.classList.toggle('hidden', Number(el.dataset.level) >= n));
+    };
+    q('tier-window-sel').onchange = (e) => q('tier-window-custom').classList.toggle('hidden', e.target.value !== 'custom');
+    q('tier-save-btn').onclick = () => window.saveTierSettings(tenantId);
+};
+
+window.saveTierSettings = async function(tenantId) {
+    if (!tenantId) return;
+    const q = (id) => document.getElementById(id);
+    const enabled = q('tier-enabled').checked;
+    const n = Number(q('tier-count').value) || 1;
+    const sel = q('tier-window-sel').value;
+    const windowDays = sel === 'custom' ? Math.floor(Number(q('tier-window-custom').value) || 0) : Number(sel);
+    const tiers = [];
+    let prevMin = 0;
+    for (let i = 0; i < n; i++) {
+        const el = document.querySelector(`#tier-settings-card .tier-level[data-level="${i}"]`);
+        const val = (c) => el.querySelector(c).value;
+        const rate = val('.t-rate').trim();
+        const minInvoices = i === 0 ? 0 : Math.floor(Number(val('.t-min')) || 0);
+        if (enabled && i > 0 && minInvoices <= prevMin) return alert(`عدد الفواتير للمستوى ${i + 1} يجب أن يكون أكبر من المستوى السابق.`);
+        prevMin = minInvoices;
+        tiers.push({
+            name: val('.t-name').trim().slice(0, 30) || ('المستوى ' + (i + 1)),
+            minInvoices,
+            pointsPer100: rate === '' ? null : Math.max(0, Number(rate)),
+            gift: val('.t-gift').trim().slice(0, 200),
+            monthlyGiftPoints: Math.max(0, Math.floor(Number(val('.t-mpts')) || 0)),
+            monthlyGiftText: val('.t-mtxt').trim().slice(0, 120)
+        });
+    }
+    const payload = {
+        'loyaltyRules.tiersEnabled': enabled,
+        'loyaltyRules.tiers': tiers,
+        'loyaltyRules.tierWindowDays': Math.min(3650, Math.max(0, windowDays)),
+        'loyaltyRules.minInvoiceAmount': Math.max(0, Number(q('tier-min-amount').value) || 0),
+        'loyaltyRules.pointsExpiryDays': Math.min(3650, Math.max(0, Math.floor(Number(q('tier-expiry-days').value) || 0)))
+    };
+    try {
+        await updateDoc(doc(db, "tenants", tenantId), payload);
+        alert('تم حفظ إعدادات المستويات والصلاحية.');
+    } catch (err) {
+        alert('حدث خطأ أثناء الحفظ: ' + err.message);
+    }
 };
