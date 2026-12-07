@@ -25,7 +25,6 @@
                 if (touch && desk() && !root.classList.contains('liq-open')) { e.preventDefault(); e.stopPropagation(); open(); }
             }, true);
             document.addEventListener('pointerdown', (e) => { if (!root.contains(e.target)) close(); });
-            root.addEventListener('transitionend', () => move(current()));
         }
 
         const buttons = () => [...root.querySelectorAll(btnSel)];
@@ -43,6 +42,7 @@
         function move(btn) {
             if (!btn || !btn.offsetHeight) return;
             syncFill();
+            if (!horizontal) rail.style.height = Math.max(40, root.scrollHeight - 28) + 'px';
             buttons().forEach(b => {
                 b.classList.add('liq-btn');
                 const on = b === btn;
@@ -54,6 +54,7 @@
             } else {
                 tab.style.height = btn.offsetHeight + 'px';
                 tab.style.transform = 'translateY(' + btn.offsetTop + 'px)';
+                if (!hovered) btn.scrollIntoView({ block: 'nearest' });
             }
         }
 

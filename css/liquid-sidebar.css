@@ -6,7 +6,7 @@
 .liq::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,0) 45%); }
 .liq-rail, .liq-tab { z-index: 0; }
-.liq-tab { transition: transform .35s cubic-bezier(.3,1.2,.4,1), height .3s ease, width .3s ease; will-change: transform; }
+.liq-tab { transition: transform .3s cubic-bezier(.4,0,.2,1), height .25s ease, width .25s ease; will-change: transform; }
 .liq-btn, html .liq .liq-btn:not(.liq-on), html[data-style] .liq .liq-btn:not(.liq-on) { position: relative; z-index: 1; background: rgba(255,255,255,.12) !important; color: inherit !important; box-shadow: none !important;
   border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   transition: color .2s ease, background-color .2s ease, transform .2s ease; }
@@ -14,23 +14,27 @@
 .liq-vertical .liq-head { position: relative; z-index: 2; border-color: rgba(255,255,255,.15) !important; }
 .liq-vertical .liq-head span { color: inherit !important; opacity: .75; }
 
-/* vertical sidebar (tenant admin, super admin): rail on the left edge */
-.liq-vertical { padding: 14px 14px 14px calc(var(--liq-rail) + 12px) !important; overflow: visible; }
-.liq-vertical .liq-rail { position: absolute; left: 0; top: 14px; bottom: 14px; width: var(--liq-rail); background: var(--liq-fill); border-radius: var(--liq-r) 0 0 var(--liq-r); }
-.liq-vertical .liq-tab { position: absolute; left: var(--liq-rail); top: 0; right: 14px; height: 40px; background: var(--liq-fill); border-radius: 0 var(--liq-r) var(--liq-r) 0; }
-.liq-vertical .liq-tab::before, .liq-vertical .liq-tab::after { content: ''; position: absolute; left: 0; width: var(--liq-r); height: var(--liq-r); pointer-events: none; }
-.liq-vertical .liq-tab::before { top: calc(var(--liq-r) * -1); background: radial-gradient(circle at top right, transparent var(--liq-r), var(--liq-fill) calc(var(--liq-r) + .5px)); }
-.liq-vertical .liq-tab::after { bottom: calc(var(--liq-r) * -1); background: radial-gradient(circle at bottom right, transparent var(--liq-r), var(--liq-fill) calc(var(--liq-r) + .5px)); }
+/* vertical sidebar (RTL page): light rail on the right (outer) edge, tab joins it with curved corners */
+.liq-vertical { padding: 14px calc(var(--liq-rail) + 12px) 14px 14px !important; overflow-x: hidden; overflow-y: auto; max-height: calc(100vh - 7rem); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
+.liq-vertical .liq-head span, .liq-vertical .liq-btn { white-space: nowrap; }
+.liq-vertical .liq-btn { font-size: .82rem; padding-block: .6rem; }
+.liq-vertical .liq-btn span { display: inline-block; overflow: hidden; max-width: 200px; transition: max-width .3s ease, opacity .25s ease; }
+.liq-vertical .liq-rail { position: absolute; right: 0; top: 14px; height: 200px; width: var(--liq-rail); background: var(--liq-fill); border-radius: 0 var(--liq-r) var(--liq-r) 0; }
+.liq-vertical .liq-tab { position: absolute; right: var(--liq-rail); top: 0; left: 14px; height: 40px; background: var(--liq-fill); border-radius: var(--liq-r) 0 0 var(--liq-r); }
+.liq-vertical .liq-tab::before, .liq-vertical .liq-tab::after { content: ''; position: absolute; right: 0; width: var(--liq-r); height: var(--liq-r); pointer-events: none; }
+.liq-vertical .liq-tab::before { top: calc(var(--liq-r) * -1); background: radial-gradient(circle at top left, transparent var(--liq-r), var(--liq-fill) calc(var(--liq-r) + .5px)); }
+.liq-vertical .liq-tab::after { bottom: calc(var(--liq-r) * -1); background: radial-gradient(circle at bottom left, transparent var(--liq-r), var(--liq-fill) calc(var(--liq-r) + .5px)); }
+
 /* desktop: collapsed icon column by default; expands over the content on hover/tap, content keeps full width */
 @media (min-width: 1024px) {
   .liq-wrap { display: flex !important; gap: 1.5rem; align-items: flex-start; }
   .liq-wrap > :not(aside) { flex: 1 1 0; min-width: 0; grid-column: auto; }
-  .liq-vertical { flex: 0 0 76px; width: 76px; margin-inline-end: 0; z-index: 40; position: sticky; border-radius: 9999px !important; padding-right: 10px !important;
-    transition: width .3s ease, margin .3s ease, border-radius .3s ease; }
+  .liq-vertical { flex: 0 0 auto; width: 76px; margin-inline-end: 0; z-index: 40; position: sticky; border-radius: 9999px !important; padding-right: 10px !important;
+    transition: width .28s ease, margin .28s ease; }
   .liq-vertical.liq-open { width: 270px; margin-inline-end: -194px; border-radius: 1rem !important; padding-right: 14px !important; }
-  .liq-vertical:not(.liq-open) .liq-btn span, .liq-vertical:not(.liq-open) .liq-head span { display: none; }
-  .liq-vertical:not(.liq-open) .liq-btn { justify-content: center; padding-inline: 0; }
-  .liq-vertical:not(.liq-open) .liq-tab { right: 8px; }
+  .liq-vertical:not(.liq-open) .liq-btn span, .liq-vertical:not(.liq-open) .liq-head span { max-width: 0; opacity: 0; }
+  .liq-vertical:not(.liq-open) .liq-btn { justify-content: center; padding-inline: 0; gap: 0; }
+  .liq-vertical:not(.liq-open) .liq-tab { left: 8px; }
   .liq-vertical:not(.liq-open) .liq-head { justify-content: center; }
 }
 
