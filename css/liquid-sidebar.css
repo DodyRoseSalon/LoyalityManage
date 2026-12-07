@@ -15,26 +15,24 @@
 .liq-vertical .liq-head span { color: inherit !important; opacity: .75; }
 
 /* vertical sidebar (RTL page): light rail on the right (outer) edge, tab joins it with curved corners */
-.liq-vertical { padding: 14px calc(var(--liq-rail) + 12px) 14px 14px !important; overflow-x: hidden; overflow-y: auto; max-height: calc(100vh - 7rem); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
+.liq-vertical { padding: 14px !important; overflow-x: hidden; overflow-y: auto; max-height: calc(100vh - 7rem); scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.35) transparent; }
 .liq-vertical .liq-head span, .liq-vertical .liq-btn { white-space: nowrap; }
 .liq-vertical .liq-btn { font-size: .82rem; padding-block: .6rem; }
 .liq-vertical .liq-btn span { display: inline-block; overflow: hidden; max-width: 200px; transition: max-width .3s ease, opacity .25s ease; }
-.liq-vertical .liq-rail { position: absolute; right: 0; top: 14px; height: 200px; width: var(--liq-rail); background: var(--liq-fill); border-radius: 0 var(--liq-r) var(--liq-r) 0; }
-.liq-vertical .liq-tab { position: absolute; right: var(--liq-rail); top: 0; left: 14px; height: 40px; background: var(--liq-fill); border-radius: var(--liq-r) 0 0 var(--liq-r); }
-.liq-vertical .liq-tab::before, .liq-vertical .liq-tab::after { content: ''; position: absolute; right: 0; width: var(--liq-r); height: var(--liq-r); pointer-events: none; }
-.liq-vertical .liq-tab::before { top: calc(var(--liq-r) * -1); background: radial-gradient(circle at top left, transparent var(--liq-r), var(--liq-fill) calc(var(--liq-r) + .5px)); }
-.liq-vertical .liq-tab::after { bottom: calc(var(--liq-r) * -1); background: radial-gradient(circle at bottom left, transparent var(--liq-r), var(--liq-fill) calc(var(--liq-r) + .5px)); }
+/* no side rail: the active tab is a clean rounded highlight */
+.liq-vertical .liq-rail { display: none; }
+.liq-vertical .liq-tab { position: absolute; right: 14px; left: 14px; top: 0; height: 40px; background: var(--liq-fill); border-radius: var(--liq-r); }
 
 /* desktop: collapsed icon column by default; expands over the content on hover/tap, content keeps full width */
 @media (min-width: 1024px) {
   .liq-wrap { display: flex !important; gap: 1.5rem; align-items: flex-start; }
   .liq-wrap > :not(aside) { flex: 1 1 0; min-width: 0; grid-column: auto; }
-  .liq-vertical { flex: 0 0 auto; width: 76px; margin-inline-end: 0; z-index: 40; position: sticky; border-radius: 9999px !important; padding-right: 10px !important;
+  .liq-vertical { flex: 0 0 auto; width: 76px; margin-inline-end: 0; z-index: 40; position: sticky; border-radius: 9999px !important; padding: 14px 10px !important;
     transition: width .28s ease, margin .28s ease; }
-  .liq-vertical.liq-open { width: 270px; margin-inline-end: -194px; border-radius: 1rem !important; padding-right: 14px !important; }
+  .liq-vertical.liq-open { width: 270px; margin-inline-end: -194px; border-radius: 1rem !important; padding: 14px !important; }
   .liq-vertical:not(.liq-open) .liq-btn span, .liq-vertical:not(.liq-open) .liq-head span { max-width: 0; opacity: 0; }
   .liq-vertical:not(.liq-open) .liq-btn { justify-content: center; padding-inline: 0; gap: 0; }
-  .liq-vertical:not(.liq-open) .liq-tab { left: 8px; }
+  .liq-vertical:not(.liq-open) .liq-tab { left: 8px; right: 8px; }
   .liq-vertical:not(.liq-open) .liq-head { justify-content: center; }
 }
 
@@ -48,3 +46,20 @@
 .liq-horizontal .liq-btn { flex-shrink: 0; }
 
 @media (prefers-reduced-motion: reduce) { .liq-tab { transition: none; } }
+
+/* phone / small screens: the existing drawer (toggled with the menu button) becomes a glass panel sliding in from the right */
+.liq-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(15,23,42,.38); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+.liq-backdrop.on { opacity: 1; pointer-events: auto; }
+@keyframes liqIn { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@media (max-width: 1023px) {
+  .liq-vertical { display: block !important; position: fixed !important; z-index: 60; top: 10px; bottom: 10px; right: 10px; left: auto; width: min(300px, 84vw);
+    max-height: none; transform: translateX(0); visibility: visible; transition: transform .38s cubic-bezier(.22,.8,.3,1), visibility 0s; }
+  .liq-vertical.hidden { transform: translateX(115%); visibility: hidden; pointer-events: none; transition: transform .32s cubic-bezier(.4,0,.6,1), visibility 0s .32s; }
+  .liq-vertical.hidden.liq-picked { transition: transform .32s cubic-bezier(.4,0,.6,1) .4s, visibility 0s .72s; }
+  .liq-vertical:not(.hidden) .liq-btn { animation: liqIn .42s cubic-bezier(.22,.8,.3,1) both; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
+  .liq-vertical .liq-btn span { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liq-vertical, .liq-vertical.hidden, .liq-vertical.hidden.liq-picked, .liq-backdrop { transition: none !important; }
+  .liq-vertical .liq-btn { animation: none !important; }
+}

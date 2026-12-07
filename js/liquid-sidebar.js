@@ -27,6 +27,19 @@
             document.addEventListener('pointerdown', (e) => { if (!root.contains(e.target)) close(); });
         }
 
+        if (!horizontal) { // phone drawer: dim backdrop, tap outside closes, tapped item glides before the drawer closes
+            const bd = document.createElement('div'); bd.className = 'liq-backdrop'; document.body.appendChild(bd);
+            const phone = () => !window.matchMedia('(min-width:1024px)').matches;
+            const sync = () => bd.classList.toggle('on', phone() && !root.classList.contains('hidden'));
+            bd.addEventListener('click', () => root.classList.add('hidden'));
+            new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
+            window.addEventListener('resize', sync);
+            root.addEventListener('click', (e) => {
+                const b = e.target.closest(btnSel); if (!b || !phone()) return;
+                root.classList.add('liq-picked'); move(b);
+                setTimeout(() => root.classList.remove('liq-picked'), 900);
+            }, true);
+        }
         const buttons = () => [...root.querySelectorAll(btnSel)];
         const isActive = (b) => b.classList.contains('bg-indigo-600') || b.classList.contains('theme-bg-primary');
         const active = () => buttons().find(isActive) || buttons()[0];
@@ -44,7 +57,7 @@
             syncFill();
             if (!horizontal) rail.style.height = Math.max(40, root.scrollHeight - 28) + 'px';
             buttons().forEach(b => {
-                b.classList.add('liq-btn');
+                b.classList.add('liq-btn'); b.style.setProperty('--i', buttons().indexOf(b));
                 const on = b === btn;
                 b.classList.toggle('liq-on', on);
             });
